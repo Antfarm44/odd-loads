@@ -12,7 +12,7 @@ function bestJob(s, from, near, toward) {
 }
 function decide(s) {
   const V = G.veh(s);
-  if (s.ev) { const E = G.EV[s.ev.id]; return { do: 'event', i: safest(s, E.o), why: `Road event: ${E.name}. Taking the safest option.` }; }
+  if (s.ev) { const E = G.EV[s.ev.id]; return { do: 'event', i: safest(s, G.evOpts(s)), why: `Road event: ${E.name}. Taking the safest option.` }; }
   if (s.fuel < V.tank * (s.trip ? 0.3 : 0.55) && s.cash > 20) return { do: 'fuel', why: 'Topping up before the tank gets low.' };
   if (s.trip) return s.energy < 38 ? { do: 'sleep', kind: 'van', why: 'Energy is low, so it is time to sleep.' } : { do: 'go', why: `Driving to ${s.trip.to}.` };
   const dl = G.nextDrop(s); if (dl) return { do: 'deliver', n: dl.n, why: `Dropping off the ${dl.item.toLowerCase()}.` };
@@ -50,7 +50,7 @@ function broken(s) {
   if (s.fuel < 0 || s.fuel > G.veh(s).tank + 0.01) b.push('FUEL: tank out of range'); if (s.energy < 0 || s.energy > 100) b.push('SLP: energy out of range');
   if (L.pct > G.R.CAP.hardStop + 0.01) b.push('CAP-5: over the hard limit');
   for (const S of G.spaces(s)) { const B = G.blocks(s, S.id); for (let i = 0; i < B.length; i++) { if (B[i].x + B[i].l > S.L * (S.open ? 1.12 : 1) + 0.1 || (!S.box && B[i].y + B[i].w > S.W + 0.1)) b.push('FIT-3: cargo outside the ' + S.id); if (!S.open && !S.box && B[i].h > Math.min(S.H, S.dH)) b.push('FIT-1: cargo taller than the door'); for (let k = i + 1; k < B.length; k++) if (B[i].x < B[k].x + B[k].l && B[k].x < B[i].x + B[i].l && B[i].y < B[k].y + B[k].w && B[k].y < B[i].y + B[i].w) b.push('FIT-4: cargo overlaps'); } }
-  if (s.reviews.some(r => r.stars < 1 || r.stars > 5)) b.push('RAT: bad star value'); if (s.jobs.length > G.R.JOB.maxBooked) b.push('JOB: too many jobs');
+  if (s.reviews.some(r => r.stars < 1 || r.stars > 5)) b.push('RAT: bad star value'); if (s.jobs.length > G.R.plusJobs) b.push('JOB: too many jobs');
   return b;
 }
 root.Bot = { decide, atPickup, atDrop, broken, safest };

@@ -7,7 +7,7 @@ function doDrop(s,j){for(let k=0;k<12;k++){if(!s.jobs.includes(j))return;const a
 let st;const fresh=()=>({stars:[0,0,0,0,0,0],wrong:0,paidmore:0,walk:0,cant:0,late:0,ev:{},sleep:0,odd:0,loan:0,accept:0});
 function run(seed,jobs,city){const s=G.start('T',city||G.names[seed*7%G.names.length],seed);let n=0;
  while(s.totals.jobs<jobs&&n++<4e5){const b=Bot.broken(s);if(b.length)throw Error(seed+' '+b.join());const a=Bot.decide(s);
-  if(a.do=='event'){st.ev[s.ev.id]=(st.ev[s.ev.id]||0)+1;G.choose(s,G.EV[s.ev.id].o[a.i])}
+  if(a.do=='event'){st.ev[s.ev.id]=(st.ev[s.ev.id]||0)+1;G.choose(s,G.evOpts(s)[a.i])}
   else if(a.do=='fuel'){if(G.refuel(s)<.05&&s.trip)G.step(s,5)}else if(a.do=='go')G.step(s,3);else if(a.do=='sleep'){G.sleep(s,a.kind);st.sleep++}
   else if(a.do=='deliver')doDrop(s,s.jobs.find(j=>j.n==a.n));else if(a.do=='pickup')doPickup(s,s.jobs.find(j=>j.n==a.n));
   else if(a.do=='loan'){G.loan(s);st.loan++}else if(a.do=='payloan')G.payLoan(s);else if(a.do=='odd'){G.oddJob(s);st.odd++}else if(a.do=='repair')G.repair(s);
