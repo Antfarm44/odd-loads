@@ -1,0 +1,15 @@
+// Putting cargo back: hand-worked cases, then random vans
+const {G}=require('./load.js'),A=require('assert');let q=5;const rnd=n=>(q=(q*16807)%2147483647)%n;
+const mk=(n,x,y,l,w,o={})=>({n,item:'Item'+n,from:'Cincinnati, OH',to:o.to||'Atlanta, GA',L:l,W:w,H:30,wt:60,real:{L:l,W:w,H:30,wt:60},tip:false,wx:'E',frag:1,gear:o.g||'Hand dolly',dmg:0,pay:9,at:{sp:'van',x,y,l,w,h:30}});
+{const s=G.start('t','Cincinnati, OH',5);s.cash=5000;const f=mk(1,82,0,38,38),b=mk(2,20,0,40,38),c=mk(3,70,40,30,12);s.jobs=[f,b,c];s.board=[];
+ const t=s.t,r=G.unload(s,f);A(r.ok);A.equal(s.t-t,20);A.deepEqual(f.off,[2]);const t1=s.t,c1=s.cash,w=G.load(s).vanCargo;A.equal(w,120,'unloaded item no longer weighs');
+ const P=(x,y,rot=0)=>({2:{sp:'van',x,y,rot,tip:0}});A(G.stowLook(s,P(20,0)).ok);A(G.stowLook(s,P(80,0)).ok,'freed space is usable');A.match(G.stowLook(s,P(60,14)).bad[2],/already there/);A.match(G.stowLook(s,P(80,5)).bad[2]||'',/already there|in the way/);
+ A.match(G.stowLook(s,{2:{sp:'van',x:82,y:12,rot:1,tip:0}}).bad[2],/already there/);A.equal(b.at.x,20,'looking changes nothing');
+ A(!G.stow(s,f,{3:{sp:'van',x:0,y:0,rot:0,tip:0}}).ok,'cargo that stayed on cannot be moved');A(!G.stow(s,f,P(60,14)).ok);A.equal(b.at.x,20);
+ G.drive(s,'Atlanta, GA');A(!s.trip,'cannot drive off mid-delivery');A(G.stow(s,f,P(80,0)).ok);A.equal(b.at.x,80);A.equal(s.t,t1,'no time');A.equal(s.cash,c1,'no money');A(!f.off);A.match(JSON.stringify(s.log),/ORD-8/)}
+{const s=G.start('t','Cincinnati, OH',5);s.cash=5000;const f=mk(1,90,0,30,50),m=mk(2,40,0,40,50),z=mk(3,0,0,30,50);s.jobs=[f,m,z];G.unload(s,f);A.deepEqual([...f.off].sort(),[2,3]); // stayed-put cargo between a spot and the door
+ const s2=G.start('t','Cincinnati, OH',5);s2.cash=5000;const a=mk(1,90,0,30,20),b=mk(2,50,0,30,20),c=mk(3,40,30,30,20);s2.jobs=[a,b,c];G.unload(s2,a);A.deepEqual(a.off,[2]);A.match(G.stowLook(s2,{2:{sp:'van',x:85,y:30,rot:0,tip:0}}).bad[2],/Item3|item3/i)}
+let better=0,runs=0,tm=0;for(let t=0;t<500;t++){const s=G.start('t','Cincinnati, OH',t+1);s.cash=9000;if(t%3==0)s.ups.pro=true;if(t%4==0)s.trailer='5x8 utility trailer';s.jobs=[];const S=G.spaces(s)[0];for(let i=0;i<9&&s.jobs.length<6;i++){const l=12+rnd(36),w=12+rnd(30),x=rnd(S.L-l+1),y=rnd(S.W-w+1);if(s.jobs.some(j=>x<j.at.x+j.at.l&&j.at.x<x+l&&y<j.at.y+j.at.w&&j.at.y<y+w))continue;s.jobs.push(mk(i+1,x,y,l,w,{to:['Atlanta, GA','Chicago, IL','Denver, CO'][rnd(3)]}))}
+ const j=s.jobs.find(k=>G.shuffle(s,k).items.length);if(!j)continue;runs++;G.unload(s,j);const now=Object.fromEntries(j.off.map(n=>[n,G.standing(G.find(s,n))]));A(G.stowLook(s,now).ok,'the same places always work');const before=JSON.stringify(s.jobs),T=Date.now(),p=G.stowBest(s,now);tm=Math.max(tm,Date.now()-T);A.equal(JSON.stringify(s.jobs),before);if(p){better++;A(G.stowLook(s,p).ok);A(G.stow(s,j,p).ok)}
+ const on=G.aboard(s);for(const a of on)for(const b of on)if(a.n<b.n&&a.at.sp===b.at.sp)A(!(a.at.x<b.at.x+b.at.l&&b.at.x<a.at.x+a.at.l&&a.at.y<b.at.y+b.at.w&&b.at.y<a.at.y+a.at.w),'overlap')}
+console.log('putting back: all pass.',runs,'blocked unloads,',better,'improved by Arrange for me, slowest',tm,'ms');

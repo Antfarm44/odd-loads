@@ -169,7 +169,7 @@ const locked = (s, j) => j.minr > 0 && (isNew(s) || rating(s) < j.minr);
 /* rig */
 const veh = s => D.vehicles.find(v => v.name === s.veh), trl = s => s.trailer ? D.trailers.find(t => t.name === s.trailer) : null;
 function spaces(s) { const o = [vehSpace(veh(s))]; if (s.trailer) o.push(trSpace(trl(s))); if (s.ups.chest) o.push(chestSpace()); return o; }
-const aboard = s => s.jobs.filter(j => j.at);
+const aboard = s => s.jobs.filter(j => j.at && !j.out); // out = already unloaded, waiting for the customer to sign off
 const size = j => ({ ...j, ...(j.at || j.measured ? j.real : {}) }), dims = j => ({ L: j.real.L, W: j.real.W, H: j.real.H, wt: j.real.wt, tip: j.tip, wx: j.wx });
 function weights(s) { let v = s.ups.chest ? CHEST.empty : 0, t = 0; aboard(s).forEach(j => { if (j.at.sp === 'trailer') t += j.real.wt; else v += j.real.wt; }); return { v, t }; }
 function load(s) {
@@ -223,6 +223,7 @@ function inTheWay(s, sp, box, skip) {
 }
 // j is being taken out from where it sits (no p), or put in at p. Returns the items to move, time, rentals and cost.
 function shuffle(s, j, p) {
+  if (j.out && !p) return { items: [], min: 0, cost: 0, rent: [] };
   const at = p || j.at, S = spaces(s).find(k => k.id === at.sp); let sp = at.sp, box = at;
   if (sp === 'chest') { sp = 'van'; box = s.ups.chest; }
   if (sp !== 'chest' && S && sideLift(S, j)) return { items: [], min: 0, cost: 0, rent: [] };
@@ -238,7 +239,34 @@ function doShuffle(s, j, p) {
   m.items.forEach(k => { if (roll(s) < R.ORD.knock * R.DMG.frag[k.frag] * (s.ups.blankets ? R.DMG.blankets : 1)) { k.dmg += uni(() => roll(s), 1, 4); (m.hurt = m.hurt || []).push(k); log(s, 'ORD-4', `J${k.n} took a knock while being moved. Damage ${k.dmg.toFixed(1)}`); } });
   return { ok: true, m };
 }
-function unload(s, j) { const r = doShuffle(s, j); if (r.ok) j.out = true; return r; }
+function unload(s, j) { const r = doShuffle(s, j); if (r.ok) { j.out = true; if (r.m.items.length) j.off = r.m.items.map(k => k.n); } return r; }
+
+/* ---------- ORD-8: putting moved cargo back. It is already off, so where it goes costs nothing extra.
+   pos = { job number: { sp, x, y, rot, tip } } for the items that came off ---------- */
+const standing = j => { const o = turns(dims(j)).find(k => k.l === j.at.l && k.w === j.at.w && k.h === j.at.h) || turns(dims(j))[0]; return { sp: j.at.sp, x: j.at.x, y: j.at.y, rot: o.rot, tip: o.tip }; };
+// Tries an arrangement, runs f, then restores everything
+function trying(s, pos, f) {
+  const J = Object.keys(pos).map(n => find(s, +n)), old = J.map(j => j.at); J.forEach(j => { const q = pos[j.n]; if (!q) { j.at = null; return; } const o = turns(dims(j)).find(k => k.rot === q.rot && k.tip === q.tip); j.at = { sp: q.sp, x: q.x, y: q.y, l: o.l, w: o.w, h: o.h }; });
+  try { return f(J); } finally { J.forEach((j, i) => { j.at = old[i]; }); }
+}
+// Can everything go there? bad: { job number: reason }. stuck: cargo that would be blocked, and by what
+const stowLook = (s, pos) => trying(s, pos, J => {
+  const bad = {}; J.forEach(j => { const q = pos[j.n], c = check(s, j, q.sp, q.x, q.y, q.rot, q.tip); if (!c.ok) { bad[j.n] = c.t; return; } if (q.sp === 'chest') { const w = inTheWay(s, 'van', s.ups.chest, j.n).find(k => !pos[k.n]); if (w) bad[j.n] = `The ${w.item.toLowerCase()} is in the way of that spot`; return; }
+    if (sideLift(spaces(s).find(k => k.id === q.sp), j)) return; const w = inTheWay(s, q.sp, j.at, j.n).find(k => !pos[k.n]); if (w) bad[j.n] = `The ${w.item.toLowerCase()} is in the way of that spot`; });
+  return { bad, ok: !Object.keys(bad).length, stuck: aboard(s).map(k => ({ j: k, by: shuffle(s, k).items })).filter(x => x.by.length) };
+});
+// Best arrangement found: least work at later stops, then deepest. With Pro, only stops you likely reach before the blocker count.
+function stowBest(s, now) {
+  const N = Object.keys(now), J = N.map(n => find(s, +n)), cost = pos => { const r = stowLook(s, pos); if (!r.ok) return Infinity; const depth = N.reduce((a, n) => a + pos[n].x, 0); return trying(s, pos, () => r.stuck.reduce((a, q) => a + q.by.filter(b => !s.ups.pro || soonerThan(s, q.j, b)).reduce((t, b) => t + (R.ORD.min[b.gear] || 45), 0), 0)) * 1000 - depth; };
+  const far = j => miles(here(s), j.to), area = j => j.real.L * j.real.W, orders = [J, [...J].reverse(), [...J].sort((a, b) => far(b) - far(a)), [...J].sort((a, b) => area(b) - area(a)), ...J.map(j => [j, ...J.filter(k => k !== j)])]; let best = null, bc = Infinity;
+  for (const same of [true, false]) for (const O of orders) { const pos = Object.fromEntries(N.map(n => [n, null])); let ok = true; for (const j of O) { const q = trying(s, pos, () => spot(s, j, same ? now[j.n].sp : '')); if (!q) { ok = false; break; } pos[j.n] = q; } if (ok) { const c = cost(pos); if (c < bc) { bc = c; best = pos; } } }
+  return best && bc < cost(now) - 0.5 ? best : null;
+}
+function stow(s, j, pos) {
+  if (!j.off || Object.keys(pos).some(n => !j.off.includes(+n))) return { ok: false, t: 'That cargo is not off the van' }; const r = stowLook(s, pos); if (!r.ok) return { ok: false, t: Object.values(r.bad)[0] };
+  let moved = 0; for (const n of Object.keys(pos)) { const k = find(s, +n), q = pos[n], o = turns(dims(k)).find(z => z.rot === q.rot && z.tip === q.tip), at = { sp: q.sp, x: q.x, y: q.y, l: o.l, w: o.w, h: o.h }; if (JSON.stringify(at) !== JSON.stringify({ sp: k.at.sp, x: k.at.x, y: k.at.y, l: k.at.l, w: k.at.w, h: k.at.h })) moved++; k.at = at; }
+  delete j.off; if (moved) log(s, 'ORD-8', `Put ${moved} moved item${moved > 1 ? 's' : ''} back in a new place`); return { ok: true, moved };
+}
 // Cargo already on board that would be stuck behind a new item placed at p
 function traps(s, j, p, o) { const S = spaces(s).find(k => k.id === p.sp); if (!S || S.box) return []; const me = { x: p.x, y: p.y, l: o.l, w: o.w }; return aboard(s).filter(k => { if (k.n === j.n) return false; const b = k.at.sp === 'chest' && p.sp === 'van' ? s.ups.chest : k.at.sp === p.sp ? k.at : null; return b && !sideLift(S, k) && me.x < b.x && me.y < b.y + b.w && b.y < me.y + me.w; }); }
 const soonerThan = (s, k, j) => miles(here(s), k.to) < miles(here(s), j.to); // rough route order: the nearer stop comes first
@@ -345,7 +373,7 @@ function pass(s, min, id, why) { // sleeping, waiting and repairs
 function tickWorld(s, a) { if (Math.floor(a / 60) !== Math.floor(s.t / 60)) fillBoard(s); while (Math.floor(s.t / 10080) > s.week) { s.week++; cash(s, -veh(s).week, 'MON-1', 'Weekly insurance and parking'); if (s.ups.pro) { if (s.cash >= R.MON.pro) cash(s, -R.MON.pro, 'MON-2', 'The Board Pro, weekly'); else { delete s.ups.pro; log(s, 'MON-2', 'Pro canceled: not enough cash'); } } } }
 function sleep(s, kind) { const k = R.SLP[kind], cost = kind === 'motel' ? rnd5(k.cost * region(here(s))[2]) : 0; if (cost > s.cash) return 'Not enough cash for a motel'; if (cost) cash(s, -cost, 'SLP-4', 'Motel'); pass(s, k.hours * 60, kind === 'nap' ? 'SLP-5' : 'SLP-3', kind === 'nap' ? 'Nap' : kind === 'motel' ? 'Slept at a motel' : 'Slept in the van'); s.energy = k.to ? Math.max(s.energy, k.to) : Math.min(100, s.energy + k.add); return ''; }
 const here = s => s.trip ? s.trip.path[s.trip.i] : s.city;
-function drive(s, to, job) { if (s.trip) return; const p = path(s.city, to); let legs = p.slice(1).map((c, i) => ROAD[p[i]][c]); if (to === s.city) { p.push(to); legs = [job ? job.mi : 20]; }
+function drive(s, to, job) { if (s.trip || s.jobs.some(j => j.out)) return; const p = path(s.city, to); let legs = p.slice(1).map((c, i) => ROAD[p[i]][c]); if (to === s.city) { p.push(to); legs = [job ? job.mi : 20]; }
   s.trip = { to, path: p, legs, i: 0, at: 0, total: legs.reduce((a, b) => a + b, 0), done: 0, job: job ? job.n : 0 }; s.jobs.forEach(j => j.fresh = false); log(s, 'CLK-2', `Left ${s.city} for ${to}, ${s.trip.total} miles`); }
 const left = s => s.trip ? s.trip.total - s.trip.done : 0;
 // Moves the truck. Returns 'arrived', 'event', 'low', 'empty', 'tired' or ''.
@@ -441,5 +469,5 @@ function loan(s) { if (s.loan || s.cash >= R.MON.loanBelow) return; s.loan = R.M
 function payLoan(s) { if (s.cash < s.loan) return 'Not enough cash'; cash(s, -s.loan, 'MON-4', 'Loan repaid'); s.loan = 0; return ''; }
 function oddJob(s) { pass(s, R.MON.oddHours * 60, 'MON-5', 'Worked a day job'); s.energy = clamp(s.energy - 30, 1, 100); cash(s, R.MON.oddPay, 'MON-5', 'Day job'); }
 
-root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
+root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
 })(typeof window !== 'undefined' ? window : globalThis);

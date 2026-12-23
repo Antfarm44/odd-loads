@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.5', when: 'December 23, 2026', items: ['After unloading something that was blocked, you choose where the cargo that came off goes back. Drag, turn or tip it, or let the game arrange it', 'It takes no extra time, and the game shows what would be blocked next'] },
   { v: '0.4.1', when: 'December 23, 2026', items: ['Fixed: turning or tipping an item while loading no longer drops it on top of cargo already in the van', 'Short messages now show in front of pop-ups instead of behind them'] },
   { v: '0.4', when: 'December 23, 2026', items: ['Measure open space from any side of your van or trailer, or tap a spot on the floor. It is on My rig, on every job, and while loading', 'Search for jobs near any city. It starts at your current location', 'Booked jobs show their size and weight, and Details brings back the full listing'] },
   { v: '0.3', when: 'December 23, 2026', items: ['The game has its own web page, with no Claude sign-in', 'Sign in with your email and a password. If you forget it, reset it by email', 'Problem reports are now copied for you to paste into the chat'] },
