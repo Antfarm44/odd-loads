@@ -243,6 +243,15 @@ function unload(s, j) { const r = doShuffle(s, j); if (r.ok) j.out = true; retur
 function traps(s, j, p, o) { const S = spaces(s).find(k => k.id === p.sp); if (!S || S.box) return []; const me = { x: p.x, y: p.y, l: o.l, w: o.w }; return aboard(s).filter(k => { if (k.n === j.n) return false; const b = k.at.sp === 'chest' && p.sp === 'van' ? s.ups.chest : k.at.sp === p.sp ? k.at : null; return b && !sideLift(S, k) && me.x < b.x && me.y < b.y + b.w && b.y < me.y + me.w; }); }
 const soonerThan = (s, k, j) => miles(here(s), k.to) < miles(here(s), j.to); // rough route order: the nearer stop comes first
 // Best free place: least shuffling now, then least trapped cargo, then deepest. quick = any place will do.
+// The free floor position nearest to where the item is now, for one way of standing. cx, cy is its middle.
+// With no free floor that size it stays put, marked tight, and the usual check says why.
+function nearest(s, j, sp, cx, cy, rot, tip) {
+  const S = spaces(s).find(k => k.id === sp), T = turns(dims(j)), o = T.find(k => k.rot === rot && k.tip === tip) || T[0], at = { sp, x: 0, y: 0, rot: o.rot, tip: o.tip }; if (S.box) return at;
+  const mx = Math.max(0, S.L * (S.open ? R.FIT.openOverhang : 1) - o.l), my = Math.max(0, S.W - o.w), B = blocks(s, sp, j.n), lim = (v, m) => Math.max(0, Math.min(m, v)), x0 = lim(Math.round(cx - o.l / 2), mx), y0 = lim(Math.round(cy - o.w / 2), my);
+  const xs = [x0, 0, mx, ...B.flatMap(b => [b.x - o.l, b.x + b.l])].filter(v => v >= 0 && v <= mx), ys = [y0, 0, my, ...B.flatMap(b => [b.y - o.w, b.y + b.w])].filter(v => v >= 0 && v <= my); let best = null, bd = Infinity;
+  for (const x of xs) for (const y of ys) { const d = (x - x0) ** 2 + (y - y0) ** 2; if (d < bd && !B.some(b => overlap({ x, y, l: o.l, w: o.w }, b))) { bd = d; best = { ...at, x, y }; } }
+  return best || { ...at, x: x0, y: y0, tight: true };
+}
 function spot(s, j, only, quick) {
   let best = null, bs = Infinity; const it = dims(j);
   for (const S of spaces(s)) { if (only && S.id !== only) continue;
@@ -432,5 +441,5 @@ function loan(s) { if (s.loan || s.cash >= R.MON.loanBelow) return; s.loan = R.M
 function payLoan(s) { if (s.cash < s.loan) return 'Not enough cash'; cash(s, -s.loan, 'MON-4', 'Loan repaid'); s.loan = 0; return ''; }
 function oddJob(s) { pass(s, R.MON.oddHours * 60, 'MON-5', 'Worked a day job'); s.energy = clamp(s.energy - 30, 1, 100); cash(s, R.MON.oddPay, 'MON-5', 'Day job'); }
 
-root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
+root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
 })(typeof window !== 'undefined' ? window : globalThis);
