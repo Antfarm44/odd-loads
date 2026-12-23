@@ -1,0 +1,23 @@
+// Stand-in for the account service: real Postgres (PGlite) running sql/setup.sql with row security, plus a small auth server
+const {PGlite}=require('@electric-sql/pglite'),fs=require('fs'),crypto=require('crypto'),http=require('http'),path=require('path');
+module.exports=async port=>{
+ const db=new PGlite();await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text unique,pw text);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.uid',true),'')::uuid$$;grant usage on schema auth,public to anon,authenticated;alter default privileges in schema public grant all on tables to anon,authenticated;`);
+ const sql=fs.readFileSync('sql/setup.sql','utf8');await db.exec(sql);await db.exec(sql);
+ const F={down:false,confirm:false,mails:[],db,calls:0,dropNext:false},tok=new Map(),b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+ const sess=u=>{const at=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:u.id,email:u.email,role:'authenticated',exp:Math.floor(Date.now()/1e3)+3600,n:Math.random()})+'.x'+crypto.randomBytes(6).toString('hex'),user={id:u.id,email:u.email,aud:'authenticated',identities:[{}]};tok.set(at,u.id);return{access_token:at,token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1e3)+3600,refresh_token:crypto.randomBytes(6).toString('hex'),user}};
+ F.link=async m=>{const u=(await db.query('select * from auth.users where email=$1',[m.email])).rows[0],s=sess(u);return m.redirect+'#'+new URLSearchParams({access_token:s.access_token,expires_in:3600,expires_at:s.expires_at,refresh_token:s.refresh_token,token_type:'bearer',type:'recovery'})};
+ F.as=async(uid,role,q,a=[])=>db.transaction(async t=>{await t.query(`select set_config('request.uid',$1,true)`,[uid||'']);await t.exec('set local role '+role);return t.query(q,a)});
+ F.route=async r=>{const q=r.request(),u=new URL(q.url()),m=q.method(),H={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*','content-type':'application/json'};F.calls++;
+  if(m=='OPTIONS')return r.fulfill({status:200,headers:H});if(F.down)return r.abort();const go=(status,b)=>r.fulfill({status,headers:H,body:b===undefined?'':JSON.stringify(b)}),b=q.postData()?JSON.parse(q.postData()):{},uid=tok.get((q.headers().authorization||'').slice(7)),err=(s,c,x)=>go(s,{code:c,error_code:c,msg:x||c,message:x||c});
+  const p=u.pathname,by=async e=>(await db.query('select * from auth.users where email=$1',[e.toLowerCase()])).rows[0];
+  if(p=='/auth/v1/signup'){if(await by(b.email))return err(422,'user_already_exists');const n={id:crypto.randomUUID(),email:b.email.toLowerCase()};await db.query('insert into auth.users values($1,$2,$3)',[n.id,n.email,b.password]);return go(200,F.confirm?{id:n.id,email:n.email,identities:[{}]}:sess(n))}
+  if(p=='/auth/v1/token'){const x=await by(b.email||'');return !x||x.pw!==b.password?err(400,'invalid_credentials'):go(200,sess(x))}
+  if(p=='/auth/v1/recover'){F.mails.push({email:b.email,redirect:u.searchParams.get('redirect_to')});return go(200,{})}
+  if(p=='/auth/v1/logout')return r.fulfill({status:204,headers:H});
+  if(p=='/auth/v1/user'){if(!uid)return err(403,'bad_jwt');if(m=='PUT')await db.query('update auth.users set pw=$1 where id=$2',[b.password,uid]);const x=(await db.query('select * from auth.users where id=$1',[uid])).rows[0];return go(200,{id:x.id,email:x.email,identities:[{}]})}
+  if(p=='/rest/v1/odd_loads_careers'){const role=uid?'authenticated':'anon',eq=[...u.searchParams].filter(([k])=>k!='select').map(([k,v])=>[k,v.replace('eq.','')]);const ks=Object.keys(b),sel=u.searchParams.get('select')||'*';let Q,a=[];const wh=n=>eq.map(([k],i)=>`${k}=$${n+i+1}`).join(' and ');
+   if(m=='GET'){Q=`select ${sel} from odd_loads_careers where ${wh(0)}`;a=eq.map(e=>e[1])}else if(m=='POST'){Q=`insert into odd_loads_careers(${ks}) values(${ks.map((_,i)=>'$'+(i+1))}) returning ${sel}`;a=ks.map(k=>b[k])}else{Q=`update odd_loads_careers set ${ks.map((k,i)=>`${k}=$${i+1}`)} where ${wh(ks.length)} returning ${sel}`;a=[...ks.map(k=>b[k]),...eq.map(e=>e[1])]}
+   try{const R=await F.as(uid,role,Q,a);if(F.dropNext&&m!='GET'){F.dropNext=false;return r.abort()}return go(200,R.rows)}catch(e){return go(e.code=='23505'?409:403,{code:e.code,message:e.message})}}
+  return err(404,'nope '+p)};
+ http.createServer((q,r)=>{const f=path.join('site',q.url.split('?')[0]=='/'?'index.html':q.url.split('?')[0]);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':{'.html':'text/html','.js':'text/javascript','.woff2':'font/woff2'}[path.extname(f)]});r.end(fs.readFileSync(f))}).listen(port);
+ return F};

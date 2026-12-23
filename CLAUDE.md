@@ -1,0 +1,9 @@
+# Odd Loads: notes for future sessions
+Single-player browser shipping game (desktop and phone). The owner plays; Claude builds, tests and ships everything. No em dashes or jargon in game text.
+Live page: https://antfarm44.github.io/odd-loads/ (GitHub Pages, repository root of main).
+
+- `engine.js` all rules (every rule has an ID, documented in the rulebook doc). `ui.js` screens only. `account.js` email sign-in and saves. `data.js` is generated from `database/`. `updates.js` is the in-game "What's new".
+- Saves: Supabase table `odd_loads_careers` (`sql/setup.sql`), one text career per account with a version number. The Supabase project is shared with the rpg-game repository, so never change its Site URL or sign-in settings without asking.
+- If the save format changes: raise `R.VERSION` in engine.js and convert old saves in `revive()` in ui.js.
+- Tests in `tests/` expect the game files in a `site/` folder and `sql/` beside them: `node acct.test.js`, `order.test.js`, `blocked.test.js`, `smoke.js`, `sim.js`, `e2e.js 3`. `fakebase.js` stands in for Supabase using a real Postgres engine.
+- Before every push run `tools/publish.sh <this folder>` from the working copy, or change the `?v=` stamps in index.html by hand, so a refresh loads matching files.
