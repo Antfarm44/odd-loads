@@ -1,0 +1,17 @@
+name: Keep saves awake
+# Free Supabase projects pause after about a week without use. This asks the database for something every other day.
+# It has no account, so the right answer is "permission denied" (401 or 403). Anything else is a problem.
+on:
+  schedule:
+    - cron: "23 13 */2 * *"
+  push:
+    paths: [".github/workflows/keepalive.yml"]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          code=$(curl -s -o out.txt -w '%{http_code}' "https://pzafljnogyjmdkljlpbp.supabase.co/rest/v1/odd_loads_careers?select=rev&limit=1" -H "apikey: sb_publishable_jJ4mpTB1frmKlGs5HkHLMw_fK8DmM1d")
+          echo "$code"; cat out.txt; grep -q 42501 out.txt
