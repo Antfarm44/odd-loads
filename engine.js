@@ -193,6 +193,26 @@ function check(s, j, sp, x, y, rot, tip) {
   return { ok: true, id: 'FIT-OK', t: L.pct > 1 ? `Fits, but overloaded at ${Math.round(L.pct * 100)}%` : 'Fits', o, pct: L.pct };
 }
 
+/* ---------- ROOM: the tape measure. Floor space only, since nothing stacks ---------- */
+const floorOf = (s, sp) => { const S = spaces(s).find(k => k.id === sp); return { S, B: blocks(s, sp).map(b => { const x = Math.max(0, b.x), y = Math.max(0, b.y); return { ...b, x, y, l: Math.min(S.L, b.x + b.l) - x, w: Math.min(S.W, b.y + b.w) - y }; }).filter(b => b.l > 0 && b.w > 0) }; };
+// From one side ('rear', 'front', 'left' = driver, 'right' = passenger) straight across to the first thing in the way.
+// Cargo splits that side into sections, each { a, b: where it runs along the side, d: clear distance, to: what stops it }.
+function roomFrom(s, sp, side) {
+  const { S, B } = floorOf(s, sp), end = side === 'rear' || side === 'front', far = end ? S.L : S.W, wide = end ? S.W : S.L;
+  const R4 = B.map(b => { const [a, w, near, len] = end ? [b.y, b.w, b.x, b.l] : [b.x, b.l, b.y, b.w]; return { a, b: a + w, d: side === 'rear' || side === 'left' ? near : far - near - len, k: b }; });
+  const cut = [...new Set([0, wide, ...R4.flatMap(r => [r.a, r.b])])].sort((a, b) => a - b), out = [];
+  for (let i = 0; i < cut.length - 1; i++) { const a = cut[i], b = cut[i + 1], m = (a + b) / 2, hit = R4.filter(r => r.a < m && m < r.b).sort((p, q) => p.d - q.d)[0], d = hit ? Math.max(0, hit.d) : far, to = hit ? hit.k : null, prev = out[out.length - 1]; if (prev && Math.abs(prev.d - d) < 0.01 && prev.to === to) prev.b = b; else out.push({ a, b, d, to }); }
+  return out.filter(o => o.b - o.a >= 1);
+}
+// At one spot on the floor: the item there, or the biggest open rectangle around it plus the longest and widest clear runs through it.
+function roomAt(s, sp, x, y) {
+  const { S, B } = floorOf(s, sp), on = B.find(b => x >= b.x && x <= b.x + b.l && y >= b.y && y <= b.y + b.w); if (on) return { on };
+  const X = [...new Set([0, S.L, ...B.flatMap(b => [b.x, b.x + b.l])])], Y = [...new Set([0, S.W, ...B.flatMap(b => [b.y, b.y + b.w])])]; let best = null;
+  for (const x0 of X) if (x0 <= x) for (const x1 of X) if (x1 >= x && x1 > x0) for (const y0 of Y) if (y0 <= y) for (const y1 of Y) if (y1 >= y && y1 > y0) { const r = { x: x0, y: y0, l: x1 - x0, w: y1 - y0 }; if ((!best || r.l * r.w > best.l * best.w) && !B.some(b => overlap(r, b))) best = r; }
+  const row = B.filter(b => b.y < y && y < b.y + b.w), col = B.filter(b => b.x < x && x < b.x + b.l);
+  return { box: best, long: Math.min(S.L, ...row.filter(b => b.x > x).map(b => b.x)) - Math.max(0, ...row.filter(b => b.x < x).map(b => b.x + b.l)), wide: Math.min(S.W, ...col.filter(b => b.y > y).map(b => b.y)) - Math.max(0, ...col.filter(b => b.y < y).map(b => b.y + b.w)) };
+}
+
 /* ---------- ORD: what is in the way. x = 0 is the rear door, so a smaller x is nearer the door ---------- */
 const sideLift = (S, j) => S.open && R.ORD.lifts[j.gear] !== undefined; // a forklift or crane reaches an open trailer from the side
 // Everything between a floor area and the door, including what blocks those items in turn.
@@ -412,5 +432,5 @@ function loan(s) { if (s.loan || s.cash >= R.MON.loanBelow) return; s.loan = R.M
 function payLoan(s) { if (s.cash < s.loan) return 'Not enough cash'; cash(s, -s.loan, 'MON-4', 'Loan repaid'); s.loan = 0; return ''; }
 function oddJob(s) { pass(s, R.MON.oddHours * 60, 'MON-5', 'Worked a day job'); s.energy = clamp(s.energy - 30, 1, 100); cash(s, R.MON.oddPay, 'MON-5', 'Day job'); }
 
-root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, veh, trl, spaces, aboard, load, blocks, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
+root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
 })(typeof window !== 'undefined' ? window : globalThis);
