@@ -12,7 +12,7 @@ const R = {
          van: { hours: 10, to: 80, cost: 0 }, motel: { hours: 10, to: 100, cost: 85 }, nap: { hours: 2, add: 20, cost: 0 } },
   FIT: { openOverhang: 1.12, heightLimit: 162 },
   CAP: { driver: 200, hardStop: 1.2, bands: [[0.7, 1, 1], [0.9, 1.5, 1], [1, 2.5, 1.5], [Infinity, 5, 3]] }, // up to, wear x, breakdown x
-  JOB: { board: 700, mix: [[1, 66], [2, 22], [3, 12]], maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
+  JOB: { board: 700, mix: [[1, 66], [2, 22], [3, 12]], mix2: [[1, 44], [2, 40], [3, 16]], maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
   WL: { drivePay: 0.75, minPay: 20, fairX: 1.25 },
   DMG: { bumpPerMile: 0.0012, frag: [0, 0.4, 0.7, 1, 1.6, 2.4], straps: 0.85, blankets: 0.75 },
   PACE: { gentle: { mph: 55, dmg: 0.6, mpg: 1.08 }, normal: { mph: 62, dmg: 1, mpg: 1 }, fast: { mph: 70, dmg: 1.7, mpg: 0.9 } },
@@ -21,6 +21,11 @@ const R = {
   // Odd Loads subscriptions. Plus judges one job at a time; Premium does everything Plus does and searches the whole board
   SUBS: { plus: { name: 'Odd Loads Plus', week: 100, rank: 1 }, premium: { name: 'Odd Loads Premium', week: 250, rank: 2 } }, plusJobs: 8, wayMiles: 100,
   FUELSTOP: [5, 10], // minutes, picked at random
+  // Dealership. used = condition and miles on the lot. trade = share of the price a dealer pays before wear
+  DEAL: { trade: 0.78, wearHalf: 240000, downs: [0.2, 0.35, 0.5], weeks: [12, 26, 52], minJobs: 5, late: 50, misses: 3,
+    apr: [[4.7, 0.075], [4.4, 0.11], [4, 0.15], [3.5, 0.2]], // your rating works like a credit score: lowest rating, then yearly interest
+    lot: { 'Minivan, high mileage': [78, 139000], 'Retired church bus': [76, 164000], 'Midsize pickup': [94, 42000], 'Half-ton pickup': [93, 51000], 'High-roof cargo van': [94, 38000], 'Refrigerated cargo van': [93, 45000] } },
+  REL: { Poor: 1, Fair: 0.75, Good: 0.55, Great: 0.4 }, // chance of road trouble compared with the old cargo van
   EVT: { minGap: 45, tow: { hook: 95, mile: 4 }, breakdown: 240 },
   // Road Club: price a week, calls allowed in any 28 days, free towing miles, hours before a new plan starts
   CLUB: { days: 28, wait: 48, basic: { name: 'Road Club Basic', week: 45, calls: 4, tow: 30 }, plus: { name: 'Road Club Gold', week: 80, calls: 8, tow: 100, gas: true } },
@@ -163,7 +168,7 @@ function cash(s, amt, id, why) { amt = Math.round(amt); if (!amt) return; s.cash
 // board entries are [job number, needed stage, time posted]; the job itself is rebuilt from its number
 function fillBoard(s, first) {
   const keep = s.board.filter(b => jobOf(s, b).exp > s.t), gone = s.board.length - keep.length; s.board = keep; let k = 0;
-  while (s.board.length < R.JOB.board) { const n = s.nextJob++, r = rng(s.seed + n * 31), need = pickW(r, R.JOB.mix.map(m => m[0]), R.JOB.mix.map(m => m[1])), at = Math.round(first ? s.t - uni(r, 0, 2.5) * 60 : s.t); const b = [n, need, at]; const j = jobOf(s, b); if (j && j.exp > s.t) { s.board.push(b); k++; } }
+  while (s.board.length < R.JOB.board) { const n = s.nextJob++, r = rng(s.seed + n * 31), mx = rigStage(s) > 1 ? R.JOB.mix2 : R.JOB.mix, need = pickW(r, mx.map(m => m[0]), mx.map(m => m[1])), at = Math.round(first ? s.t - uni(r, 0, 2.5) * 60 : s.t); const b = [n, need, at]; const j = jobOf(s, b); if (j && j.exp > s.t) { s.board.push(b); k++; } }
 }
 const jobC = new Map();
 function jobOf(s, b) { const k = s.seed + ':' + b[0] + ':' + b[1] + ':' + b[2]; let j = jobC.get(k); if (!j) { j = makeJob(b[0], s.seed, b[1], b[2]); if (jobC.size > 4000) jobC.clear(); jobC.set(k, j); } return j; }
@@ -177,6 +182,7 @@ const tier = s => s.sub ? R.SUBS[s.sub.tier].rank : 0, maxJobs = s => tier(s) ? 
 function estimate(s, j, dead) { const mi = dead + j.mi, fuel = mi / mpg(s) * fuelPrice(here(s), veh(s).fuel, s.t), hrs = mi / R.PACE.normal.mph; return { mi, fuel, gear: j.yours || 0, net: j.pay - fuel - (j.yours || 0), hrs, rate: (j.pay - fuel - (j.yours || 0)) / (hrs + 1) }; }
 
 /* rig */
+const rigStage = s => Math.max(veh(s).stage, s.trailer ? trl(s).stage : 1); // bigger rigs are shown more bigger jobs
 const veh = s => D.vehicles.find(v => v.name === s.veh), trl = s => s.trailer ? D.trailers.find(t => t.name === s.trailer) : null;
 function spaces(s) { const o = [vehSpace(veh(s))]; if (s.trailer) o.push(trSpace(trl(s))); if (s.ups.chest) o.push(chestSpace()); return o; }
 const aboard = s => s.jobs.filter(j => j.at && !j.out); // out = already unloaded, waiting for the customer to sign off
@@ -187,7 +193,7 @@ function load(s) {
   const vanLeft = Math.min(pay - w.v - hitch, V.gcwr - V.curb - R.CAP.driver - w.v - (T ? T.empty + w.t : 0));
   const pv = (w.v + hitch) / pay; let pt = 0, tl = null; if (T) { tl = least(trailerLeft(V, T, w.v, w.t)); pt = w.t ? w.t / Math.max(1, w.t + tl.left) : 0; if (tl.left < 0) pt = 1 - tl.left / Math.max(500, w.t); }
   const pct = Math.max(pv, pt), band = R.CAP.bands.find(b => pct <= b[0]);
-  return { pct, vanLeft, trLeft: tl ? tl.left : null, trWhy: tl ? tl.t : '', wear: band[1], brk: band[2], vanCargo: w.v, trCargo: w.t };
+  return { pct, vanLeft, trLeft: tl ? tl.left : null, trWhy: tl ? tl.t : '', wear: band[1] * V.wear / 0.15, brk: band[2] * R.REL[V.rel], vanCargo: w.v, trCargo: w.t };
 }
 function blocks(s, sp, skip) { const o = aboard(s).filter(j => j.at.sp === sp && j.n !== skip).map(j => ({ x: j.at.x, y: j.at.y, l: j.at.l, w: j.at.w, h: j.at.h, j })); if (sp === 'van' && s.ups.chest) o.push({ x: s.ups.chest.x, y: s.ups.chest.y, l: s.ups.chest.l, w: s.ups.chest.w, h: CHEST.outH, chest: true }); return o; }
 // The single question the whole game asks: can this go here?
@@ -322,7 +328,7 @@ const mpg = s => { const T = trl(s), L = load(s); return veh(s).mpg * (T ? T.kee
 
 /* jobs */
 function accept(s, n) {
-  const b = s.board.find(x => x[0] === n); if (!b) return 'That job is gone'; if (s.jobs.length >= maxJobs(s)) return `You can hold ${maxJobs(s)} jobs at once${tier(s) ? '' : `, or ${R.plusJobs} with ${R.SUBS.plus.name}`}`;
+  if (s.note && s.note.repo) return 'Your lender is taking the vehicle back. Catch up on the loan first'; const b = s.board.find(x => x[0] === n); if (!b) return 'That job is gone'; if (s.jobs.length >= maxJobs(s)) return `You can hold ${maxJobs(s)} jobs at once${tier(s) ? '' : `, or ${R.plusJobs} with ${R.SUBS.plus.name}`}`;
   const j = JSON.parse(JSON.stringify(jobOf(s, b))); if (lowRating(s, j)) return 'Your rating is too low for this one'; if (fewDone(s, j)) return `They want a driver with ${j.minj} finished deliveries`;
   if (j.tw === 'Damage already there') j.pre = 8; j.due = s.t + j.days * 1440; j.mood = 3; j.dmg = 0; j.dead = 0; j.fresh = true; j.acc = s.t; j.pay0 = j.pay; s.jobs.push(j); s.board = s.board.filter(x => x[0] !== n); log(s, 'JOB-3', `Accepted J${n} ${j.item}, ${j.from} to ${j.to}, $${j.pay}`); return '';
 }
@@ -396,7 +402,7 @@ function settle(s, j) {
   keepGear(s, [j.gear]); const c = CUST[j.cust], I = j.insp, pay = Math.max(0, j.pay - I.lateCut - I.cut); const why = [[I.late ? -Math.min(3, I.late) : 0, I.late > 1 ? `${I.late} days late` : 'Late'], [-(j.dmg >= 25 ? 3 : j.dmg >= 10 ? 2 : j.dmg >= 6 - c.strict ? 1 : 0), 'Damage'], [j.mood >= 5 ? 0.5 : j.mood <= 1 ? -1 : j.mood === 2 ? -0.5 : 0, j.mood >= 5 ? 'Great mood' : 'Bad mood'], [/Harsh|Threat/.test(c.style) ? -0.6 : /Gener|Glow/.test(c.style) ? 0.6 : 0, /Harsh|Threat/.test(c.style) ? 'Tough reviewer' : 'Generous reviewer'], [j.star || 0, 'Something that happened on the job']].filter(w => w[0]); let st = 5 + why.reduce((a, w) => a + w[0], 0);
   st = clamp(Math.round(st), 1, 5); let tip = 0; if (st === 5 && j.mood >= 4 && c.haggle >= 0.3) tip = rnd5(j.pay * 0.06);
   const text = I.late ? 'Arrived late.' : j.dmg >= 10 ? 'It got banged up on the way.' : st === 5 ? any(() => roll(s), ['On time, careful, friendly.', 'Exactly what I hoped for.', 'Would book again tomorrow.', 'Handled it like it was theirs.']) : st === 4 ? any(() => roll(s), ['Good job overall.', 'Solid. Minor hiccup.', 'No real complaints.']) : any(() => roll(s), ['It was fine, I guess.', 'Not a smooth experience.', 'Expected better.']);
-  cash(s, pay + tip, 'DROP-3', `J${j.n} delivered${tip ? ` with a $${tip} tip` : ''}`); review(s, j, st, text, { done: true, final: pay, tipped: tip, late: I.late, lateCut: I.lateCut, claim: I.claim, cut: I.cut, how: Object.keys(I.tried || {}), why }); s.totals.jobs++; s.totals.earned += pay + tip; drop(s, j.n); return { pay, tip, stars: st, text };
+  cash(s, pay + tip, 'DROP-3', `J${j.n} delivered${tip ? ` with a $${tip} tip` : ''}`); review(s, j, st, text, { done: true, final: pay, tipped: tip, late: I.late, lateCut: I.lateCut, claim: I.claim, cut: I.cut, how: Object.keys(I.tried || {}), why }); s.totals.jobs++; s.totals.earned += pay + tip; drop(s, j.n); takeBack(s); return { pay, tip, stars: st, text };
 }
 
 /* ---------- CLK and SLP: the only code that moves the clock ---------- */
@@ -413,8 +419,8 @@ function joinSub(s, t) {
 const quitSub = s => { if (s.sub) { s.sub.end = true; delete s.sub.next; } };
 // brings careers from older versions up to date
 function modern(s) { if (s.ups.pro) { delete s.ups.pro; s.sub = { tier: 'premium', due: (Math.floor(s.t / 10080) + 1) * 10080, end: true }; log(s, 'MON-2', 'The Board Pro became Odd Loads Premium until your paid week ends'); } return s; }
-function tickWorld(s, a) { if (Math.floor(a / 60) !== Math.floor(s.t / 60)) fillBoard(s); while (Math.floor(s.t / 10080) > s.week) { s.week++; cash(s, -veh(s).week, 'MON-1', 'Weekly insurance and parking'); } while (s.sub && s.t >= s.sub.due) { const u = s.sub; if (u.next) { u.tier = u.next; delete u.next; } const c = R.SUBS[u.tier]; if (u.end || s.cash < c.week) { log(s, 'MON-2', u.end ? `${c.name} ended` : `${c.name} canceled: not enough cash`); delete s.sub; } else { u.due += 10080; cash(s, -c.week, 'MON-2', `${c.name}, weekly`); } } while (s.club && s.t >= s.club.due) { const c = R.CLUB[s.club.tier]; if (s.club.end || s.cash < c.week) { log(s, 'CLUB-1', s.club.end ? `${c.name} ended` : 'Road Club canceled: not enough cash'); delete s.club; } else { s.club.due += 10080; s.club.paid = (s.club.paid || 0) + c.week; cash(s, -c.week, 'CLUB-1', `${c.name}, weekly`); } } }
-function sleep(s, kind) { const k = R.SLP[kind], cost = kind === 'motel' ? rnd5(k.cost * region(here(s))[2]) : 0; if (cost > s.cash) return 'Not enough cash for a motel'; if (cost) cash(s, -cost, 'SLP-4', 'Motel'); pass(s, k.hours * 60, kind === 'nap' ? 'SLP-5' : 'SLP-3', kind === 'nap' ? 'Nap' : kind === 'motel' ? 'Slept at a motel' : 'Slept in the van'); if (kind !== 'nap') delete s.kit; s.energy = k.to ? Math.max(s.energy, k.to) : Math.min(100, s.energy + k.add); return ''; }
+function tickWorld(s, a) { if (Math.floor(a / 60) !== Math.floor(s.t / 60)) fillBoard(s); while (Math.floor(s.t / 10080) > s.week) { s.week++; cash(s, -veh(s).week, 'MON-1', 'Weekly insurance and parking'); } while (s.note && s.t >= s.note.due) noteWeek(s); takeBack(s); while (s.sub && s.t >= s.sub.due) { const u = s.sub; if (u.next) { u.tier = u.next; delete u.next; } const c = R.SUBS[u.tier]; if (u.end || s.cash < c.week) { log(s, 'MON-2', u.end ? `${c.name} ended` : `${c.name} canceled: not enough cash`); delete s.sub; } else { u.due += 10080; cash(s, -c.week, 'MON-2', `${c.name}, weekly`); } } while (s.club && s.t >= s.club.due) { const c = R.CLUB[s.club.tier]; if (s.club.end || s.cash < c.week) { log(s, 'CLUB-1', s.club.end ? `${c.name} ended` : 'Road Club canceled: not enough cash'); delete s.club; } else { s.club.due += 10080; s.club.paid = (s.club.paid || 0) + c.week; cash(s, -c.week, 'CLUB-1', `${c.name}, weekly`); } } }
+function sleep(s, kind) { const k = R.SLP[kind], cost = kind === 'motel' ? rnd5(k.cost * region(here(s))[2]) : 0; if (cost > s.cash) return 'Not enough cash for a motel'; if (cost) cash(s, -cost, 'SLP-4', 'Motel'); pass(s, k.hours * 60, kind === 'nap' ? 'SLP-5' : 'SLP-3', kind === 'nap' ? 'Nap' : kind === 'motel' ? 'Slept at a motel' : `Slept in the ${noun(s)}`); if (kind !== 'nap') delete s.kit; s.energy = k.to ? Math.max(s.energy, k.to) : Math.min(100, s.energy + k.add); return ''; }
 const here = s => s.trip ? s.trip.path[s.trip.i] : s.city;
 function drive(s, to, job) { if (s.trip || s.jobs.some(j => j.out)) return; delete s.kit; const p = path(s.city, to); let legs = p.slice(1).map((c, i) => ROAD[p[i]][c]); if (to === s.city) { p.push(to); legs = [job ? job.mi : 20]; }
   s.trip = { to, path: p, legs, i: 0, at: 0, total: legs.reduce((a, b) => a + b, 0), done: 0, job: job ? job.n : 0 }; s.jobs.forEach(j => j.fresh = false); log(s, 'CLK-2', `Left ${s.city} for ${to}, ${s.trip.total} miles`); }
@@ -535,26 +541,68 @@ function choose(s, o, j) {
 
 /* ---------- money, fuel, shop ---------- */
 function refuel(s, dollars) { const p = fuelPrice(here(s), veh(s).fuel, s.t), g = Math.min(veh(s).tank - s.fuel, Math.min(dollars || 1e9, Math.max(0, s.cash)) / p); if (g > 0.05) { s.fuel += g; cash(s, -g * p, 'FUEL-1', `${g.toFixed(1)} gallons at $${p.toFixed(2)}`); const [a, b] = R.FUELSTOP; s.pump = a + Math.floor(roll(s) * (b - a + 1)); pass(s, s.pump, 'FUEL-3', 'Stopped for fuel'); } return g; }
-function repair(s) { const pts = Math.min(100 - s.cond, Math.max(0, s.cash) / R.MON.repairPerPoint); if (pts < 0.5) return; cash(s, -pts * R.MON.repairPerPoint, 'WEAR-2', `Repaired ${pts.toFixed(0)} points`); s.cond += pts; }
+const repairCost = s => rnd5(R.MON.repairPerPoint * Math.pow(veh(s).price / 5500, 0.35)); // dearer vehicles have dearer parts
+function repair(s) { const c = repairCost(s), pts = Math.min(100 - s.cond, Math.max(0, s.cash) / c); if (pts < 0.5) return; cash(s, -pts * c, 'WEAR-2', `Repaired ${pts.toFixed(0)} points`); s.cond += pts; }
 const SHOP = [
   { id: 'blankets', name: 'Moving blankets', price: 90, d: 'Knocks to your cargo happen 25% less often' },
   { id: 'straps', name: 'Second set of straps', price: 140, d: '15% fewer knocks, and less rattling on the road' },
   { id: 'chest', name: 'Freezer chest', price: 480, d: `Carries one chilled or frozen item. Outside ${CHEST.outL} x ${CHEST.outW} x ${CHEST.outH} in and ${CHEST.empty} lb, so it uses up floor space. Inside ${CHEST.L} x ${CHEST.W} x ${CHEST.H} in, up to ${CHEST.max} lb` },
   { id: 'tarp', name: 'Weather tarp', price: 120, d: 'Protects tarp-friendly items on an open trailer' }
 ];
-const TRAILERS = ['5x8 utility trailer', '5x8 enclosed trailer'];
+const TRAILERS = ['5x8 utility trailer', '5x8 enclosed trailer', '6x12 enclosed trailer', '7x16 enclosed trailer', '5x8 refrigerated trailer', '7x16 equipment trailer', '20-foot car hauler'], VEHICLES = ['Old cargo van', ...Object.keys(R.DEAL.lot)];
 function buy(s, id) {
   const it = SHOP.find(x => x.id === id); if (!it || s.ups[id]) return ''; if (s.cash < it.price) return 'Not enough cash';
   if (id === 'chest') { // against the front wall, so it never sits between cargo and the door
-    const V = vehSpace(veh(s)), x = V.L - CHEST.outL, y = [0, V.W - CHEST.outW].find(q => !blocks(s, 'van').some(b => overlap({ x, y: q, l: CHEST.outL, w: CHEST.outW }, b))); if (y === undefined) return 'It goes against the front wall, and cargo is in the way'; if (CHEST.empty > load(s).vanLeft) return 'Your van is too full to add it'; s.ups.chest = { x, y, l: CHEST.outL, w: CHEST.outW }; } else s.ups[id] = true;
+    if (vehSpace(veh(s)).open) return 'It needs a covered vehicle, not an open bed'; const V = vehSpace(veh(s)), x = V.L - CHEST.outL, y = [0, V.W - CHEST.outW].find(q => !blocks(s, 'van').some(b => overlap({ x, y: q, l: CHEST.outL, w: CHEST.outW }, b))); if (y === undefined) return 'It goes against the front wall, and cargo is in the way'; if (CHEST.empty > load(s).vanLeft) return `Your ${noun(s)} is too full to add it`; s.ups.chest = { x, y, l: CHEST.outL, w: CHEST.outW }; } else s.ups[id] = true;
   cash(s, -it.price, 'UPG-1', it.name); return '';
 }
 function removeChest(s) { if (aboard(s).some(j => j.at.sp === 'chest')) return 'Empty it first'; delete s.ups.chest; cash(s, 240, 'UPG-2', 'Sold the freezer chest'); return ''; }
-function buyTrailer(s, n) { const t = D.trailers.find(x => x.name === n); if (s.trailer) return 'Sell your current trailer first'; if (s.cash < t.price) return 'Not enough cash'; if (Math.max(0, t.share * t.empty) > load(s).vanLeft) return 'Your van is too full to add a trailer'; s.trailer = n; cash(s, -t.price, 'UPG-3', n); return ''; }
+// Why this vehicle cannot pull this trailer, or ''. pullRoom is what the trailer could then carry
+const pullRoom = (s, v, t) => Math.min(t.gvwr - t.empty, least(trailerLeft(v, t, weights(s).v, 0)).left);
+function pullNo(s, v, t) { if (!v.hitch.toLowerCase().includes(t.hitch.toLowerCase())) return `A ${kind(v)} like this has the wrong hitch for it`; return pullRoom(s, v, t) < 100 ? `Too heavy for your ${kind(v)} to pull safely` : ''; }
+
+/* ---------- DEAL: buying, trading in and financing vehicles ---------- */
+const kind = v => /pickup|dually/.test(v.name) ? 'pickup' : /bus/.test(v.name) ? 'bus' : /van/i.test(v.name) ? 'van' : 'truck', noun = s => kind(veh(s));
+const bought = s => s.own || { cond: 82, odo: 148200 }; // how it was when you got it
+function tradeIn(s) { const v = veh(s), b = bought(s); return Math.max(0, Math.round(v.price * R.DEAL.trade * (0.35 + 0.65 * Math.min(1.1, s.cond / b.cond)) * Math.max(0.35, 1 - (s.odo - b.odo) / R.DEAL.wearHalf) / 50) * 50); }
+// Yearly interest you qualify for, or null with the reason in t
+function credit(s) { if (s.totals.jobs < R.DEAL.minJobs || isNew(s)) return { apr: null, t: `Lenders want to see at least ${R.DEAL.minJobs} finished deliveries and ${R.RAT.newUntil} reviews` }; if (s.note && s.note.miss) return { apr: null, t: 'Catch up on your current loan first' }; const r = rating(s), a = R.DEAL.apr.find(q => r >= q[0]); return a ? { apr: a[1] } : { apr: null, t: `Lenders want a rating of ${R.DEAL.apr[R.DEAL.apr.length - 1][0]} or better` }; }
+const owed = s => s.note ? s.note.bal + s.note.late : 0;
+// The whole deal in numbers. down 0 = pay in full; otherwise a share of the price, and your trade-in counts toward it
+function quote(s, n, down, weeks) {
+  const v = D.vehicles.find(x => x.name === n), trade = tradeIn(s), equity = trade - owed(s), q = { v, trade, owe: owed(s), equity };
+  if (!down) return { ...q, cash: v.price - equity, loan: 0, pay: 0, interest: 0 };
+  const put = Math.max(0, Math.ceil(v.price * down - equity)), loan = Math.max(0, v.price - equity - put), c = credit(s), i = (c.apr || 0) / 52, pay = loan ? Math.ceil(i ? loan * i / (1 - Math.pow(1 + i, -weeks)) : loan / weeks) : 0; return { ...q, cash: loan ? put : v.price - equity, loan, apr: c.apr, pay, weeks, interest: Math.max(0, pay * weeks - loan) };
+}
+// Things that stop a swap, whatever the price
+function swapNo(s, n) {
+  const v = D.vehicles.find(x => x.name === n); if (s.trip) return 'Park in a city first'; if (s.jobs.some(j => j.at)) return 'Deliver what is on board first'; if (n === s.veh) return 'You already drive this'; if (s.trailer) { const no = pullNo({ ...s, jobs: [], ups: {} }, v, trl(s)); if (no) return `It cannot pull your ${s.trailer}. Sell the trailer first`; } return '';
+}
+const chestFits = v => { const S = vehSpace(v); return !S.open && CHEST.outW <= S.dW && CHEST.outH <= S.dH && CHEST.outL <= S.L && CHEST.outW <= S.W; };
+function putIn(s, v, cond, odo) { s.veh = v.name; s.cond = cond; s.odo = odo; s.own = { cond, odo }; s.fuel = v.tank; if (s.ups.chest) { if (chestFits(v)) s.ups.chest = { x: v.L - CHEST.outL, y: 0, l: CHEST.outL, w: CHEST.outW }; else { delete s.ups.chest; cash(s, 240, 'UPG-2', 'Sold the freezer chest'); } } }
+function buyVehicle(s, n, down, weeks) {
+  const lot = R.DEAL.lot[n] || (n === 'Old cargo van' ? [82, 148200] : null); if (!lot) return 'That is not for sale'; const no = swapNo(s, n); if (no) return no; if (down) { const c = credit(s); if (c.apr === null) return c.t; if (!R.DEAL.downs.includes(down) || !R.DEAL.weeks.includes(weeks)) return 'Pick a down payment and a length'; }
+  const q = quote(s, n, down, weeks); if (q.cash > Math.max(0, s.cash)) return `You need $${Math.round(q.cash)} in cash`;
+  const old = s.veh; if (s.note) log(s, 'DEAL-3', `Loan on the ${old} paid off with the trade-in`); delete s.note; cash(s, -q.cash, 'DEAL-1', `Traded the ${old} for a ${n}`); putIn(s, q.v, lot[0], lot[1]); if (q.loan) { s.note = { bal: q.loan, apr: q.apr, pay: q.pay, due: s.t + 10080, late: 0, miss: 0 }; log(s, 'DEAL-2', `Financed $${Math.round(q.loan)} at ${(q.apr * 100).toFixed(1)}% for ${weeks} weeks, $${q.pay} a week`); } return '';
+}
+// One week of the loan. A missed payment adds a fee and stays owed; too many in a row and the lender takes the vehicle
+function noteWeek(s) {
+  const n = s.note, i = n.bal * n.apr / 52, back = n.miss * n.pay + n.late, want = Math.min(n.bal + i + n.late, n.pay + back); n.due += 10080; n.bal += i;
+  if (s.cash >= want) { const toward = want - n.late; n.bal -= toward; n.late = 0; n.miss = 0; cash(s, -want, 'DEAL-2', 'Vehicle loan payment'); if (n.bal < 1) { delete s.note; log(s, 'DEAL-3', 'Vehicle loan paid off. It is all yours'); } return; }
+  n.miss++; n.late += R.DEAL.late; log(s, 'DEAL-4', `Missed vehicle payment ${n.miss} of ${R.DEAL.misses}. $${R.DEAL.late} late fee`); if (n.miss >= R.DEAL.misses) n.repo = true;
+}
+const behind = s => s.note && s.note.miss ? Math.min(s.note.bal + s.note.late, s.note.miss * s.note.pay + s.note.late) : 0;
+function payNote(s, all) { const n = s.note; if (!n) return ''; const a = all ? n.bal + n.late : behind(s); if (!a) return ''; if (s.cash < a) return 'Not enough cash'; cash(s, -a, 'DEAL-2', all ? 'Vehicle loan paid off early' : 'Caught up on the vehicle loan'); n.bal -= a - n.late; n.late = 0; n.miss = 0; delete n.repo; if (n.bal < 1) delete s.note; return ''; }
+// The lender waits until you are parked and empty. You are left with a worn minivan, so you can keep working
+function takeBack(s) {
+  if (!s.note || !s.note.repo || s.trip || s.jobs.some(j => j.at)) return false; const left = Math.max(0, tradeIn(s) - owed(s)), old = s.veh, v = D.vehicles.find(x => x.name === 'Minivan, high mileage'); delete s.note; log(s, 'DEAL-5', `The lender took back the ${old}`); if (left) cash(s, left, 'DEAL-5', 'What was left after the loan');
+  putIn(s, v, 60, 171000); if (s.trailer && pullNo({ ...s, jobs: [], ups: {} }, v, trl(s))) { const t = trl(s); s.trailer = null; cash(s, t.price * 0.6, 'UPG-3', `Sold ${t.name}`); } s.lost = old; return true;
+}
+function buyTrailer(s, n) { const t = D.trailers.find(x => x.name === n); if (s.trailer) return 'Sell your current trailer first'; if (s.cash < t.price) return 'Not enough cash'; const no = pullNo(s, veh(s), t); if (no) return no; s.trailer = n; cash(s, -t.price, 'UPG-3', n); return ''; }
 function sellTrailer(s) { if (aboard(s).some(j => j.at.sp === 'trailer')) return 'Empty it first'; const t = trl(s); cash(s, t.price * 0.6, 'UPG-3', `Sold ${t.name}`); s.trailer = null; return ''; }
 function loan(s) { if (s.loan || s.cash >= R.MON.loanBelow) return; s.loan = R.MON.repay; cash(s, R.MON.loan, 'MON-4', 'Loan'); }
 function payLoan(s) { if (s.cash < s.loan) return 'Not enough cash'; cash(s, -s.loan, 'MON-4', 'Loan repaid'); s.loan = 0; return ''; }
 function oddJob(s) { pass(s, R.MON.oddHours * 60, 'MON-5', 'Worked a day job'); s.energy = clamp(s.energy - 30, 1, 100); cash(s, R.MON.oddPay, 'MON-5', 'Day job'); }
 
-root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
+root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, VEHICLES, kind, noun, tradeIn, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
 })(typeof window !== 'undefined' ? window : globalThis);

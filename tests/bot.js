@@ -7,7 +7,7 @@ function bestJob(s, from, near, toward) {
   let b = null, bs = -1e9; const R = G.R;
   for (const e of s.board) { const j = G.jobOf(s, e), dead = G.miles(from, j.from); if (dead > near || G.locked(s, j) || !G.fitsRig(s, j).ok) continue;
     if (toward && G.miles(toward, j.to) > 160) continue; const all = dead + j.mi, hrs = all / 62, need = hrs + 10 * Math.floor(hrs / 9) + 6; if (need > j.days * 24) continue;
-    if (j.yours > s.cash - 120) continue; const net = j.pay - j.yours - all * 0.4, v = net / (all + 80); if (net > 40 && v > bs) { bs = v; b = j; } }
+    if (j.yours > s.cash - 120) continue; const net = j.pay - j.yours - all * (0.12 + G.fuelPrice(s.city, G.veh(s).fuel, s.t) / (G.mpg(s) * 0.9)), v = net / (hrs * 1.7 + 2); if (net > 40 && v > bs) { bs = v; b = j; } }
   return b;
 }
 function decide(s) {
