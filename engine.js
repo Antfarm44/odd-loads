@@ -25,6 +25,7 @@ const R = {
   DEAL: { trade: 0.78, wearHalf: 240000, downs: [0.2, 0.35, 0.5], weeks: [12, 26, 52], minJobs: 5, late: 50, misses: 3,
     apr: [[4.7, 0.075], [4.4, 0.11], [4, 0.15], [3.5, 0.2]], // your rating works like a credit score: lowest rating, then yearly interest
     lot: { 'Minivan, high mileage': [78, 139000], 'Retired church bus': [76, 164000], 'Midsize pickup': [94, 42000], 'Half-ton pickup': [93, 51000], 'High-roof cargo van': [94, 38000], 'Refrigerated cargo van': [93, 45000] } },
+  DOORS: { w: 60, price: 2400, back: 0.4 }, // wide rear doors for the bus: opening in inches, cost, share of it added to the trade-in
   REL: { Poor: 1, Fair: 0.75, Good: 0.55, Great: 0.4 }, // chance of road trouble compared with the old cargo van
   EVT: { minGap: 45, tow: { hook: 95, mile: 4 }, breakdown: 240 },
   // Road Club: price a week, calls allowed in any 28 days, free towing miles, hours before a new plan starts
@@ -183,7 +184,8 @@ function estimate(s, j, dead) { const mi = dead + j.mi, fuel = mi / mpg(s) * fue
 
 /* rig */
 const rigStage = s => Math.max(veh(s).stage, s.trailer ? trl(s).stage : 1); // bigger rigs are shown more bigger jobs
-const veh = s => D.vehicles.find(v => v.name === s.veh), trl = s => s.trailer ? D.trailers.find(t => t.name === s.trailer) : null;
+const WIDE = Object.fromEntries(D.vehicles.filter(v => /bus/.test(v.name)).map(v => [v.name, { ...v, dW: R.DOORS.w }])); // UPG-4: the same bus with wide rear doors
+const veh = s => (s.ups.doors && WIDE[s.veh]) || D.vehicles.find(v => v.name === s.veh), trl = s => s.trailer ? D.trailers.find(t => t.name === s.trailer) : null;
 function spaces(s) { const o = [vehSpace(veh(s))]; if (s.trailer) o.push(trSpace(trl(s))); if (s.ups.chest) o.push(chestSpace()); return o; }
 const aboard = s => s.jobs.filter(j => j.at && !j.out); // out = already unloaded, waiting for the customer to sign off
 const size = j => ({ ...j, ...(j.at || j.measured ? j.real : {}) }), dims = j => ({ L: j.real.L, W: j.real.W, H: j.real.H, wt: j.real.wt, tip: j.tip, wx: j.wx });
@@ -547,11 +549,13 @@ const SHOP = [
   { id: 'blankets', name: 'Moving blankets', price: 90, d: 'Knocks to your cargo happen 25% less often' },
   { id: 'straps', name: 'Second set of straps', price: 140, d: '15% fewer knocks, and less rattling on the road' },
   { id: 'chest', name: 'Freezer chest', price: 480, d: `Carries one chilled or frozen item. Outside ${CHEST.outL} x ${CHEST.outW} x ${CHEST.outH} in and ${CHEST.empty} lb, so it uses up floor space. Inside ${CHEST.L} x ${CHEST.W} x ${CHEST.H} in, up to ${CHEST.max} lb` },
-  { id: 'tarp', name: 'Weather tarp', price: 120, d: 'Protects tarp-friendly items on an open trailer' }
+  { id: 'tarp', name: 'Weather tarp', price: 120, d: 'Protects tarp-friendly items on an open trailer' },
+  { id: 'doors', only: 'bus', name: 'Wide rear doors', price: R.DOORS.price, d: `A welder cuts out the narrow rear door and fits double doors. The opening goes from 34 to ${R.DOORS.w} inches wide. They stay with the bus when you trade it in` }
 ];
 const TRAILERS = ['5x8 utility trailer', '5x8 enclosed trailer', '6x12 enclosed trailer', '7x16 enclosed trailer', '5x8 refrigerated trailer', '7x16 equipment trailer', '20-foot car hauler'], VEHICLES = ['Old cargo van', ...Object.keys(R.DEAL.lot)];
 function buy(s, id) {
-  const it = SHOP.find(x => x.id === id); if (!it || s.ups[id]) return ''; if (s.cash < it.price) return 'Not enough cash';
+  const it = SHOP.find(x => x.id === id); if (!it || s.ups[id]) return ''; if (it.only && kind(veh(s)) !== it.only) return `That only fits a ${it.only}`; if (s.cash < it.price) return 'Not enough cash';
+  if (id === 'doors' && (s.trip || aboard(s).some(j => j.at.sp !== 'trailer'))) return s.trip ? 'Park in a city first' : 'Empty the bus first';
   if (id === 'chest') { // against the front wall, so it never sits between cargo and the door
     if (vehSpace(veh(s)).open) return 'It needs a covered vehicle, not an open bed'; const V = vehSpace(veh(s)), x = V.L - CHEST.outL, y = [0, V.W - CHEST.outW].find(q => !blocks(s, 'van').some(b => overlap({ x, y: q, l: CHEST.outL, w: CHEST.outW }, b))); if (y === undefined) return 'It goes against the front wall, and cargo is in the way'; if (CHEST.empty > load(s).vanLeft) return `Your ${noun(s)} is too full to add it`; s.ups.chest = { x, y, l: CHEST.outL, w: CHEST.outW }; } else s.ups[id] = true;
   cash(s, -it.price, 'UPG-1', it.name); return '';
@@ -564,7 +568,7 @@ function pullNo(s, v, t) { if (!v.hitch.toLowerCase().includes(t.hitch.toLowerCa
 /* ---------- DEAL: buying, trading in and financing vehicles ---------- */
 const kind = v => /pickup|dually/.test(v.name) ? 'pickup' : /bus/.test(v.name) ? 'bus' : /van/i.test(v.name) ? 'van' : 'truck', noun = s => kind(veh(s));
 const bought = s => s.own || { cond: 82, odo: 148200 }; // how it was when you got it
-function tradeIn(s) { const v = veh(s), b = bought(s); return Math.max(0, Math.round(v.price * R.DEAL.trade * (0.35 + 0.65 * Math.min(1.1, s.cond / b.cond)) * Math.max(0.35, 1 - (s.odo - b.odo) / R.DEAL.wearHalf) / 50) * 50); }
+function tradeIn(s) { const v = veh(s), b = bought(s); return Math.max(0, Math.round(v.price * R.DEAL.trade * (0.35 + 0.65 * Math.min(1.1, s.cond / b.cond)) * Math.max(0.35, 1 - (s.odo - b.odo) / R.DEAL.wearHalf) / 50) * 50) + (s.ups.doors ? R.DOORS.price * R.DOORS.back : 0); }
 // Yearly interest you qualify for, or null with the reason in t
 function credit(s) { if (s.totals.jobs < R.DEAL.minJobs || isNew(s)) return { apr: null, t: `Lenders want to see at least ${R.DEAL.minJobs} finished deliveries and ${R.RAT.newUntil} reviews` }; if (s.note && s.note.miss) return { apr: null, t: 'Catch up on your current loan first' }; const r = rating(s), a = R.DEAL.apr.find(q => r >= q[0]); return a ? { apr: a[1] } : { apr: null, t: `Lenders want a rating of ${R.DEAL.apr[R.DEAL.apr.length - 1][0]} or better` }; }
 const owed = s => s.note ? s.note.bal + s.note.late : 0;
@@ -579,7 +583,7 @@ function swapNo(s, n) {
   const v = D.vehicles.find(x => x.name === n); if (s.trip) return 'Park in a city first'; if (s.jobs.some(j => j.at)) return 'Deliver what is on board first'; if (n === s.veh) return 'You already drive this'; if (s.trailer) { const no = pullNo({ ...s, jobs: [], ups: {} }, v, trl(s)); if (no) return `It cannot pull your ${s.trailer}. Sell the trailer first`; } return '';
 }
 const chestFits = v => { const S = vehSpace(v); return !S.open && CHEST.outW <= S.dW && CHEST.outH <= S.dH && CHEST.outL <= S.L && CHEST.outW <= S.W; };
-function putIn(s, v, cond, odo) { s.veh = v.name; s.cond = cond; s.odo = odo; s.own = { cond, odo }; s.fuel = v.tank; if (s.ups.chest) { if (chestFits(v)) s.ups.chest = { x: v.L - CHEST.outL, y: 0, l: CHEST.outL, w: CHEST.outW }; else { delete s.ups.chest; cash(s, 240, 'UPG-2', 'Sold the freezer chest'); } } }
+function putIn(s, v, cond, odo) { delete s.ups.doors; s.veh = v.name; s.cond = cond; s.odo = odo; s.own = { cond, odo }; s.fuel = v.tank; if (s.ups.chest) { if (chestFits(v)) s.ups.chest = { x: v.L - CHEST.outL, y: 0, l: CHEST.outL, w: CHEST.outW }; else { delete s.ups.chest; cash(s, 240, 'UPG-2', 'Sold the freezer chest'); } } }
 function buyVehicle(s, n, down, weeks) {
   const lot = R.DEAL.lot[n] || (n === 'Old cargo van' ? [82, 148200] : null); if (!lot) return 'That is not for sale'; const no = swapNo(s, n); if (no) return no; if (down) { const c = credit(s); if (c.apr === null) return c.t; if (!R.DEAL.downs.includes(down) || !R.DEAL.weeks.includes(weeks)) return 'Pick a down payment and a length'; }
   const q = quote(s, n, down, weeks); if (q.cash > Math.max(0, s.cash)) return `You need $${Math.round(q.cash)} in cash`;
