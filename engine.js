@@ -106,7 +106,7 @@ function goesOn(it, r) { if (r.room < it.wt) return false; if (chestOK(it) && !r
 function smallest(it, from) { for (let n = from || 1; n <= 5; n++) for (const r of rigC[n]) if (goesOn(it, r)) return r; return null; }
 const CHEAP = rigC[2].filter(q => q.v.price < R.JOB.cheap[0] && (!q.t || q.t.price < 6000));
 const BYNEED = {}; for (const n in ITEM) (BYNEED[ITEM[n].need] = BYNEED[ITEM[n].need] || []).push(ITEM[n]);
-const MARKET = { 1: 0.6, 2: 1.75, 3: 2.6, 4: 3.4, 5: 8.5 }, BASE = { 1: 70, 2: 120, 3: 200, 4: 450, 5: 2600 }, PREF = { 1: 240, 2: 450, 3: 750, 4: 1000, 5: 850 };
+const MARKET = { 1: 0.6, 2: 1.75, 3: 2.6, 4: 3.4, 5: 11.5 }, BASE = { 1: 70, 2: 120, 3: 200, 4: 450, 5: 3600 }, PREF = { 1: 240, 2: 450, 3: 750, 4: 1000, 5: 850 };
 const cityW = names.map(n => CITY[n].size * region(n)[3]);
 function title(it, v, r, to, cond, local, urgent) {
   const low = it.name.toLowerCase(); let a = v + ' ' + low;
