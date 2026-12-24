@@ -1,6 +1,6 @@
 // Dealership: trade-ins, loans, missed payments, swaps
 const {G}=require('./load.js'),A=require('assert'),R=G.R,D=1440;
-const S=(jobs=10,stars=5)=>{const s=G.start('t','Cincinnati, OH',5);s.cash=20000;s.totals.jobs=jobs;for(let i=0;i<Math.min(jobs,8);i++)s.reviews.push({stars,who:'x',text:'',item:'',t:0});return s},near=(a,b,e=2)=>A(Math.abs(a-b)<=e,a+' vs '+b);
+const S=(jobs=10,stars=5)=>{const s=G.start('t','Cincinnati, OH',5);s.reg=s.cdl=true;s.cash=20000;s.totals.jobs=jobs;for(let i=0;i<Math.min(jobs,8);i++)s.reviews.push({stars,who:'x',text:'',item:'',t:0});return s},near=(a,b,e=2)=>A(Math.abs(a-b)<=e,a+' vs '+b);
 const wk=(s,n=1)=>{for(let i=0;i<n;i++){s.t=s.note?s.note.due-1:s.t+7*D;s.week=Math.floor((s.t+130)/10080);G.sleep(s,'nap')}};
 {const s=S(),a=G.tradeIn(s);near(a,5500*R.DEAL.trade,50);s.cond=50;A(G.tradeIn(s)<a);s.cond=82;s.odo+=60000;A(G.tradeIn(s)<a);s.odo+=9e6;A(G.tradeIn(s)>0)}
 {const s=S(),t=G.tradeIn(s);A.equal(G.buyVehicle(s,'Retired church bus',0),'');near(s.cash,20000-7800+t);A.equal(s.veh,'Retired church bus');A(!s.note);A.equal(s.fuel,35);A.equal(G.noun(s),'bus');A(G.tradeIn(s)<7800);G.buyVehicle(s,'Old cargo van',0);A.equal(s.veh,'Old cargo van');A(s.cash<20000,'swapping back and forth loses money')}

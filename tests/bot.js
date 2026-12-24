@@ -6,22 +6,27 @@ function safest(s, o) { let b = 0, bs = -1e9; o.forEach((x, i) => { const c = ty
 function bestJob(s, from, near, toward) {
   let b = null, bs = -1e9; const R = G.R;
   for (const e of s.board) { const j = G.jobOf(s, e), dead = G.miles(from, j.from); if (dead > near || G.locked(s, j) || !G.fitsRig(s, j).ok) continue;
-    if (toward && G.miles(toward, j.to) > 160) continue; const all = dead + j.mi, hrs = all / 62, need = hrs + 10 * Math.floor(hrs / 9) + 6; if (need > j.days * 24) continue;
-    if (j.yours > s.cash - 120) continue; const net = j.pay - j.yours - all * (0.12 + G.fuelPrice(s.city, G.veh(s).fuel, s.t) / (G.mpg(s) * 0.9)), v = net / (hrs * 1.7 + 2); if (net > 40 && v > bs) { bs = v; b = j; } }
+    if (toward && G.miles(toward, j.to) > 160) continue; const all = dead + j.mi, hrs = all / 62, need = hrs + 10 * Math.floor(hrs / 9) + 6; const pp = G.permitPlan(s, j); if (need + (pp ? pp.wait * 24 + hrs * 0.7 : 0) > j.days * 24) continue;
+    if (j.yours + (pp ? pp.cost : 0) > s.cash - 120) continue; const net = j.pay - j.yours - (pp ? pp.cost : 0) - all * (0.12 + G.fuelPrice(s.city, G.veh(s).fuel, s.t) / (G.mpg(s) * 0.9)), v = net / (hrs * 1.7 + 2 + (pp ? Math.max(0, pp.wait * 24 - dead / 62 * 1.7) + hrs * 0.7 : 0)); if (net > 40 && v > bs) { bs = v; b = j; } }
   return b;
 }
 function decide(s) {
   const V = G.veh(s);
   if (s.ev) { const E = G.EV[s.ev.id]; return { do: 'event', i: safest(s, G.evOpts(s)), why: `Road event: ${E.name}. Taking the safest option.` }; }
   if (s.fuel < V.tank * (s.trip ? 0.3 : 0.55) && s.cash > 20) return { do: 'fuel', why: 'Topping up before the tank gets low.' };
+  if (s.trip && !G.daylight(s) && G.oversize(s).length) return { do: 'park', why: 'Oversize loads only move in daylight.' };
+  if (!s.reg && !s.regDue && s.cash > 900) return { do: 'reg', why: 'Getting registered for bigger rigs.' };
+  const hl = G.hoursLeft(s); if (s.trip && hl !== null && hl < 0.2) return { do: 'sleep', kind: 'van', why: 'Out of legal hours.' };
   if (s.trip) return s.energy < 38 ? { do: 'sleep', kind: 'van', why: 'Energy is low, so it is time to sleep.' } : { do: 'go', why: `Driving to ${s.trip.to}.` };
+  for (const j of s.jobs) { const st = G.permitState(s, j); if (st === 'missing' || st === 'wrong') return { do: 'permit', n: j.n, why: 'Applying for permits.' }; }
   const dl = G.nextDrop(s); if (dl) return { do: 'deliver', n: dl.n, why: `Dropping off the ${dl.item.toLowerCase()}.` };
   const pu = s.jobs.find(j => G.canPick(s, j)); if (pu) return { do: 'pickup', n: pu.n, why: `Picking up the ${pu.item.toLowerCase()}.` };
   if (s.cash < 60) return s.loan ? { do: 'odd', why: 'Out of money. Working a day job.' } : { do: 'loan', why: 'Nearly broke, so testing the loan.' };
   if (s.energy < 45) return { do: 'sleep', kind: s.cash > 500 ? 'motel' : 'van', why: 'Resting before the next job.' };
   if (s.loan && s.cash > s.loan + 700) return { do: 'payloan', why: 'Paying back the loan.' };
   if (s.cond < 60 && s.cash > 600) return { do: 'repair', why: 'The van needs work.' };
-  if (!s.jobs.length) { if (!s.ups.blankets && s.cash > 900) return { do: 'buy', id: 'blankets', why: 'Buying blankets to protect cargo.' }; if (!s.ups.straps && s.cash > 1400) return { do: 'buy', id: 'straps', why: 'Buying more straps.' }; if (!s.ups.chest && s.cash > 2600) return { do: 'buy', id: 'chest', why: 'Testing the freezer chest.' }; if (!s.trailer && s.cash > 5200) return { do: 'trailer', id: '5x8 enclosed trailer', why: 'Adding a trailer.' }; }
+  if (!s.jobs.length) { if (!s.ups.blankets && s.cash > 900) return { do: 'buy', id: 'blankets', why: 'Buying blankets to protect cargo.' }; if (!s.ups.straps && s.cash > 1400) return { do: 'buy', id: 'straps', why: 'Buying more straps.' }; if (!s.ups.chest && !s.nochest && s.cash > 2600 && G.vehSpace(V) && !G.vehSpace(V).open) return { do: 'buy', id: 'chest', why: 'Testing the freezer chest.' }; if (!s.trailer && s.cash > 5200 && !G.pullNo(s, V, G.D.trailers[1])) return { do: 'trailer', id: '5x8 enclosed trailer', why: 'Adding a trailer.' }; }
+  const hold = s.jobs.find(j => j.at && G.permitState(s, j) === 'waiting'); if (hold) return { do: 'permitwait', n: hold.n, why: 'Waiting for permits.' };
   const on = s.jobs.find(j => j.at), bk = s.jobs.find(j => !j.at);
   if (on && !bk && s.jobs.length < 3) { const x = bestJob(s, s.city, 130, on.to); if (x && G.miles(x.from, on.to) < G.miles(s.city, on.to) + 60) return { do: 'accept', n: x.n, why: `Room for one more: ${x.title}.` }; }
   if (bk) return { do: 'drive', to: bk.from, n: bk.n, why: `Heading to the pickup in ${bk.from}.` };
@@ -49,7 +54,7 @@ function broken(s) {
   if (![s.cash, s.t, s.fuel, s.energy, s.cond].every(num)) b.push('A number went missing');
   if (s.fuel < 0 || s.fuel > G.veh(s).tank + 0.01) b.push('FUEL: tank out of range'); if (s.energy < 0 || s.energy > 100) b.push('SLP: energy out of range');
   if (L.pct > G.R.CAP.hardStop + 0.01) b.push('CAP-5: over the hard limit');
-  for (const S of G.spaces(s)) { const B = G.blocks(s, S.id); for (let i = 0; i < B.length; i++) { if (B[i].x + B[i].l > S.L * (S.open ? 1.12 : 1) + 0.1 || (!S.box && B[i].y + B[i].w > S.W + 0.1)) b.push('FIT-3: cargo outside the ' + S.id); if (!S.open && !S.box && B[i].h > Math.min(S.H, S.dH)) b.push('FIT-1: cargo taller than the door'); for (let k = i + 1; k < B.length; k++) if (B[i].x < B[k].x + B[k].l && B[k].x < B[i].x + B[i].l && B[i].y < B[k].y + B[k].w && B[k].y < B[i].y + B[i].w) b.push('FIT-4: cargo overlaps'); } }
+  for (const S of G.spaces(s)) { const B = G.blocks(s, S.id); for (let i = 0; i < B.length; i++) { if (B[i].x + B[i].l > S.L * (S.open ? 1.12 : 1) + 0.1 || (!S.box && B[i].w <= S.W && B[i].y + B[i].w > S.W + 0.1)) b.push('FIT-3: cargo outside the ' + S.id); if (!S.open && !S.box && B[i].h > Math.min(S.H, S.dH)) b.push('FIT-1: cargo taller than the door'); for (let k = i + 1; k < B.length; k++) if (B[i].x < B[k].x + B[k].l && B[k].x < B[i].x + B[i].l && B[i].y < B[k].y + B[k].w && B[k].y < B[i].y + B[i].w) b.push('FIT-4: cargo overlaps'); } }
   if (s.reviews.some(r => r.stars < 1 || r.stars > 5)) b.push('RAT: bad star value'); if (s.jobs.length > G.R.plusJobs) b.push('JOB: too many jobs');
   return b;
 }

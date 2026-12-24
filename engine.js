@@ -12,7 +12,7 @@ const R = {
          van: { hours: 10, to: 80, cost: 0 }, motel: { hours: 10, to: 100, cost: 85 }, nap: { hours: 2, add: 20, cost: 0 } },
   FIT: { openOverhang: 1.12, heightLimit: 162 },
   CAP: { driver: 200, hardStop: 1.2, bands: [[0.7, 1, 1], [0.9, 1.5, 1], [1, 2.5, 1.5], [Infinity, 5, 3]] }, // up to, wear x, breakdown x
-  JOB: { board: 700, mix: [[1, 66], [2, 22], [3, 12]], mix2: [[1, 44], [2, 40], [3, 16]], maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
+  JOB: { board: 700, mix: { 1: [62, 21, 11, 4, 2], 2: [40, 37, 15, 5, 3], 3: [24, 22, 38, 11, 5], 4: [13, 11, 20, 44, 12], 5: [9, 9, 14, 30, 38] }, cheap: [10000, 0.5], covered: 1.25, maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
   WL: { drivePay: 0.75, minPay: 20, fairX: 1.25 },
   DMG: { bumpPerMile: 0.0012, frag: [0, 0.4, 0.7, 1, 1.6, 2.4], straps: 0.85, blankets: 0.75 },
   PACE: { gentle: { mph: 55, dmg: 0.6, mpg: 1.08 }, normal: { mph: 62, dmg: 1, mpg: 1 }, fast: { mph: 70, dmg: 1.7, mpg: 0.9 } },
@@ -24,7 +24,11 @@ const R = {
   // Dealership. used = condition and miles on the lot. trade = share of the price a dealer pays before wear
   DEAL: { trade: 0.78, wearHalf: 240000, downs: [0.2, 0.35, 0.5], weeks: [12, 26, 52], minJobs: 5, late: 50, misses: 3,
     apr: [[4.7, 0.075], [4.4, 0.11], [4, 0.15], [3.5, 0.2]], // your rating works like a credit score: lowest rating, then yearly interest
-    lot: { 'Minivan, high mileage': [78, 139000], 'Retired church bus': [76, 164000], 'Midsize pickup': [94, 42000], 'Half-ton pickup': [93, 51000], 'High-roof cargo van': [94, 38000], 'Refrigerated cargo van': [93, 45000] } },
+    lot: { 'Minivan, high mileage': [78, 139000], 'Retired church bus': [76, 164000], 'Midsize pickup': [94, 42000], 'Half-ton pickup': [93, 51000], 'High-roof cargo van': [94, 38000], 'Refrigerated cargo van': [93, 45000], 'Three-quarter-ton diesel pickup': [92, 68000], 'One-ton dually': [93, 61000], '16-foot box truck': [88, 98000], '18-foot refrigerated box truck': [90, 87000], '26-foot box truck': [87, 124000], 'Medium-duty flatbed truck': [90, 92000], 'Day cab tractor': [84, 412000], 'Sleeper tractor': [91, 268000], 'Heavy-haul tractor': [94, 121000] } },
+  // Licenses. A rig is judged by what it is rated for, not by what is on it. over = combined rating in pounds
+  LAW: { reg: { name: 'Federal registration', price: 300, days: [3, 7], over: 10000 }, cdl: { name: 'Commercial license', price: 4500, jobs: 10, rating: 4, days: 3, over: 26000, trailer: 10000 }, hours: 11, rest: 10, hoursFine: 450, overFine: 650 },
+  // Permits for oversize loads: limits in inches and pounds, pilot car over this width, cost per mile, daylight hours, fine without one, and chance of being caught per 1,000 miles
+  PMT: { wide: 102, tall: 162, heavy: 80000, pilot: 144, pilotMile: 2.25, pilotMin: 350, dawn: 6, dusk: 20, fine: 1500, catch: 2.2 },
   DOORS: { w: 60, price: 2400, back: 0.4 }, // wide rear doors for the bus: opening in inches, cost, share of it added to the trade-in
   REL: { Poor: 1, Fair: 0.75, Good: 0.55, Great: 0.4 }, // chance of road trouble compared with the old cargo van
   EVT: { minGap: 45, tow: { hook: 95, mile: 4 }, breakdown: 240 },
@@ -66,7 +70,7 @@ const ITEM = {}; D.items.forEach(a => { ITEM[a[0]] = { name: a[0], cat: a[1], L:
 const isCold = n => /efrigerated/.test(n);
 const CHEST = { name: 'Freezer chest', outL: 50, outW: 34, outH: 36, L: 44, W: 28, H: 28, empty: 95, max: 110 };
 // A space is anything cargo can go in. New vehicles, trailers and containers only need these fields.
-const vehSpace = v => v.L ? { id: 'van', label: v.name, L: v.L, W: v.W, H: v.H, dW: v.dW, dH: v.dH, open: /pickup|dually|flatbed/.test(v.name), cold: isCold(v.name), deck: 30 } : null;
+const vehSpace = v => v && v.L ? { id: 'van', label: v.name, L: v.L, W: v.W, H: v.H, dW: v.dW, dH: v.dH, open: /pickup|dually|flatbed/.test(v.name), cold: isCold(v.name), deck: 30 } : null;
 const trSpace = t => ({ id: 'trailer', label: t.name, L: t.L, W: t.W, H: t.H, dW: t.dW, dH: t.dH, open: t.type === 'Open', cold: t.type === 'Refrigerated', deck: t.deck });
 const chestSpace = () => ({ id: 'chest', label: CHEST.name, L: CHEST.L, W: CHEST.W, H: CHEST.H, dW: CHEST.L, dH: 999, open: false, cold: true, box: true });
 function turns(it) { const o = [{ l: it.L, w: it.W, h: it.H, rot: 0, tip: 0 }, { l: it.W, w: it.L, h: it.H, rot: 1, tip: 0 }]; if (it.tip) o.push({ l: it.L, w: it.H, h: it.W, rot: 0, tip: 1 }, { l: it.H, w: it.L, h: it.W, rot: 1, tip: 1 }); return o; }
@@ -100,8 +104,9 @@ const RIGS = []; D.vehicles.forEach(v => [null, ...D.trailers].forEach(t => { if
 const rigC = {}; [1, 2, 3, 4, 5].forEach(n => rigC[n] = RIGS.filter(r => r.stage === n).sort((a, b) => a.v.wear + 4 / a.mpg - b.v.wear - 4 / b.mpg));
 function goesOn(it, r) { if (r.room < it.wt) return false; if (chestOK(it) && !r.s.open) return true; return turns(it).some(o => !whyNot(it, o, r.s)); }
 function smallest(it, from) { for (let n = from || 1; n <= 5; n++) for (const r of rigC[n]) if (goesOn(it, r)) return r; return null; }
+const CHEAP = rigC[2].filter(q => q.v.price < R.JOB.cheap[0] && (!q.t || q.t.price < 6000));
 const BYNEED = {}; for (const n in ITEM) (BYNEED[ITEM[n].need] = BYNEED[ITEM[n].need] || []).push(ITEM[n]);
-const MARKET = { 1: 1.05, 2: 1.6, 3: 2.3, 4: 3.25, 5: 5.5 }, BASE = { 1: 70, 2: 120, 3: 200, 4: 400, 5: 1200 }, PREF = { 1: 240, 2: 450, 3: 750, 4: 1000, 5: 850 };
+const MARKET = { 1: 0.6, 2: 1.75, 3: 2.6, 4: 3.4, 5: 8.5 }, BASE = { 1: 70, 2: 120, 3: 200, 4: 450, 5: 2600 }, PREF = { 1: 240, 2: 450, 3: 750, 4: 1000, 5: 850 };
 const cityW = names.map(n => CITY[n].size * region(n)[3]);
 function title(it, v, r, to, cond, local, urgent) {
   const low = it.name.toLowerCase(); let a = v + ' ' + low;
@@ -114,6 +119,15 @@ function title(it, v, r, to, cond, local, urgent) {
 }
 // Some customers only book drivers with enough finished deliveries. Better-paid jobs ask more often, and for more
 function minDone(n, seed, pay) { const r = rng(seed * 7 + n * 977 + 13); if (r() > (pay < 400 ? 0.06 : pay < 1000 ? 0.18 : 0.3)) return 0; const L = pay < 400 ? [3, 5] : pay < 1000 ? [5, 10, 15] : pay < 3000 ? [10, 25, 40] : [25, 50, 100]; return L[Math.floor(r() * L.length)]; }
+/* ---------- PMT: oversize loads. Offices, waits and fees by state ---------- */
+const hopC = {}; // states crossed between two neighboring cities, through states with no city stop if needed
+function hop(a, b) { if (a === b) return [a]; const k = a + b; if (hopC[k]) return hopC[k]; const p = { [a]: null }, q = [a]; while (q.length) { const u = q.shift(); if (u === b) break; for (const v of D.adj[u]) if (p[v] === undefined) { p[v] = u; q.push(v); } } const o = [b]; while (p[o[0]]) o.unshift(p[o[0]]); return hopC[k] = o; }
+const statesOn = p => { const o = [CITY[p[0]].st]; for (let i = 1; i < p.length; i++) for (const x of hop(CITY[p[i - 1]].st, CITY[p[i]].st)) if (!o.includes(x)) o.push(x); return o; };
+// What one item makes the rig, given how it stands. null = legal without a permit
+function overOf(S, o, gross) { const w = S.open ? o.w : 0, h = S.open ? o.h + S.deck : 0, k = { wide: w > R.PMT.wide, tall: h > R.PMT.tall, heavy: gross > R.PMT.heavy, w, h, gross, pilot: w > R.PMT.pilot }; return k.wide || k.tall || k.heavy ? k : null; }
+// The way of standing that needs the least paperwork
+function bestOver(it, S, gross) { let b, bv = Infinity; for (const o of turns(it)) if (!whyNot(it, o, S)) { const k = overOf(S, o, gross), v = k ? Math.max(0, k.w - R.PMT.wide) * 10 + Math.max(0, k.h - R.PMT.tall) + 1 : 0; if (v < bv) { bv = v; b = k; } } return b; }
+const pilotCost = (k, mi) => k && k.pilot ? money(Math.max(R.PMT.pilotMin, mi * R.PMT.pilotMile)) : 0;
 function makeJob(n, seed, need, t) {
   const r = rng(seed * 7919 + n * 104729); r();
   let i0, it, rig, z;
@@ -134,13 +148,17 @@ function makeJob(n, seed, need, t) {
   const g = D.gear[it.gear] || [0, 0, 0]; let gear = 0; if (g[1]) for (const c of [fr, to]) gear += ((g[0] + g[1]) / 2 + g[2]) * region(c)[2]; gear = money(gear);
   const payer = !gear ? 'none' : pickW(r, ['you', 'customer', 'split'], gear < 900 ? [5, 3, 2] : [2, 7, 1.5]), yours = payer === 'you' ? gear : payer === 'split' ? gear / 2 : 0;
   const drive = mi / 62, legal = drive + 10 * Math.floor(drive / 11), urg = it.name === 'Wedding cake' ? 3 : pickW(r, [0, 1, 2, 3], [4, 6, 2.2, cu[0] === 'Rushed event planner' ? 8 : 1]);
-  const days = Math.max(1, Math.ceil(legal / 24 * [3.2, 2, 1.35, 1.05][urg] + [5, 2, 0.8, 0.5][urg]));
+  const ov = bestOver(it, rig.s, rig.v.curb + R.CAP.driver + (rig.t ? rig.t.empty : 0) + it.wt), sts = ov ? statesOn(path(fr, to)) : [];
+  const days = Math.max(1, Math.ceil(legal / 24 * [3.2, 2, 1.35, 1.05][urg] + [5, 2, 0.8, 0.5][urg])) + (ov ? Math.ceil(Math.max(...sts.map(x => D.office[x][1] + D.office[x][2])) + 1 + drive / 11 * 0.7) : 0);
   const s = rig.s, share = Math.min(1, Math.max(it.wt / rig.room, it.L * it.W / (s.L * s.W)));
   let pay = BASE[need] * (0.55 + 0.45 * share) + mi * MARKET[need] * (0.38 + 0.62 * share);
+  if (need === 2 && CHEAP.some(q => goesOn(it, q))) pay *= R.JOB.cheap[1]; // work the cheapest rigs can also do pays less
+  if (need > 2 && !rig.s.open && !COLD(it.wx)) pay *= R.JOB.covered; // big covered space is harder to find
   if (mi < 60) pay *= 1.15;
   pay *= (1 + 0.07 * (it.frag - 1)) * [0.93, 1, 1.15, 1.38][urg] * cu[6] * [0, 1, 1.04, 1.1, 1.18][it.rar] * (0.93 + 0.07 * region(fr)[3]);
   pay += Math.min(val * 0.012, 900); if (COLD(it.wx)) pay *= 1.13;
   pay *= clamp(Math.exp(-0.04 + (need < 4 ? 0.29 : 0.2) * norm(r)), 0.5, 1.9); pay = money(pay + yours * pickW(r, [1.08, 0.7, 0], [7, 2.5, 0.5]));
+  if (ov) pay = money(pay + (sts.reduce((a, x) => a + D.office[x][0], 0) * (ov.heavy ? 2 : 1) + pilotCost(ov, mi)) * pickW(r, [1.1, 0.8, 0], [20, 1.5, 0.2]));
   let tw = ''; if (r() < 0.45) { const o = D.tw.filter(x => x[2] === 'Cold loads' ? COLD(it.wx) : D.only[x[0]] ? D.only[x[0]].includes(it.name) : (x[2] === 'Any' || x[2] === it.cat) && !(x[0] === 'Third-floor walk-up' && (it.wt > 500 || it.hand === 'R'))); tw = pickW(r, o, o.map(x => x[3] * (x[2] === 'Any' ? 1 : 1.8)))[0]; }
   const real = { L: it.L, W: it.W, H: it.H, wt: it.wt }; let wrong = false;
   if (tw === 'Bigger than listed') { const k = uni(r, 1.1, 1.25); wrong = true; real.H = Math.round(it.H * k); if (!'PD'.includes(it.hand)) { real.L = Math.round(it.L * k); real.W = Math.round(it.W * (1 + (k - 1) * 0.6)); } }
@@ -160,7 +178,7 @@ const CUST = {}; D.cust.forEach(c => CUST[c[0]] = { name: c[0], strict: c[2], ho
 function start(name, city, seed) {
   seed = seed || Math.floor(Math.random() * 1e6) + 1;
   const s = { v: R.VERSION, seed, r: seed, name, t: R.CLK.startHour * 60, cash: R.MON.start, city, veh: 'Old cargo van', cond: 82, fuel: 22, odo: 148200, trailer: null, ups: {}, energy: 100, pace: 'normal',
-    jobs: [], reviews: [], board: [], nextJob: 1, trip: null, loan: 0, week: 0, sinceEvt: 0, totals: { jobs: 0, earned: 0, miles: 0 }, log: [], ev: null, driven: false };
+    jobs: [], reviews: [], board: [], nextJob: 1, trip: null, loan: 0, week: 0, sinceEvt: 0, totals: { jobs: 0, earned: 0, miles: 0 }, log: [], ev: null, driven: false, reg: false, cdl: false, drove: 0 };
   fillBoard(s, true); log(s, 'JOB-1', `Career started in ${city} with $${s.cash}`); return s;
 }
 const roll = s => { const f = rng(s.r); const x = f(); s.r = (s.r * 1103515245 + 12345) & 0x7fffffff; return (x + f()) % 1; };
@@ -169,8 +187,10 @@ function cash(s, amt, id, why) { amt = Math.round(amt); if (!amt) return; s.cash
 // board entries are [job number, needed stage, time posted]; the job itself is rebuilt from its number
 function fillBoard(s, first) {
   const keep = s.board.filter(b => jobOf(s, b).exp > s.t), gone = s.board.length - keep.length; s.board = keep; let k = 0;
-  while (s.board.length < R.JOB.board) { const n = s.nextJob++, r = rng(s.seed + n * 31), mx = rigStage(s) > 1 ? R.JOB.mix2 : R.JOB.mix, need = pickW(r, mx.map(m => m[0]), mx.map(m => m[1])), at = Math.round(first ? s.t - uni(r, 0, 2.5) * 60 : s.t); const b = [n, need, at]; const j = jobOf(s, b); if (j && j.exp > s.t) { s.board.push(b); k++; } }
+  while (s.board.length < R.JOB.board) { const n = s.nextJob++, r = rng(s.seed + n * 31), need = pickW(r, [1, 2, 3, 4, 5], R.JOB.mix[rigStage(s)]), at = Math.round(first ? s.t - uni(r, 0, 2.5) * 60 : s.t); const b = [n, need, at]; const j = jobOf(s, b); if (j && j.exp > s.t) { s.board.push(b); k++; } }
 }
+// A bigger rig makes room on the board for bigger work straight away
+function freshBoard(s, was) { if (rigStage(s) <= was) return; s.board = s.board.filter((b, i) => i % 5 < 2); fillBoard(s); }
 const jobC = new Map();
 function jobOf(s, b) { const k = s.seed + ':' + b[0] + ':' + b[1] + ':' + b[2]; let j = jobC.get(k); if (!j) { j = makeJob(b[0], s.seed, b[1], b[2]); if (jobC.size > 4000) jobC.clear(); jobC.set(k, j); } return j; }
 
@@ -180,13 +200,13 @@ const isNew = s => s.reviews.length < R.RAT.newUntil;
 const lowRating = (s, j) => j.minr > 0 && (isNew(s) || rating(s) < j.minr), fewDone = (s, j) => (j.minj || 0) > s.totals.jobs, locked = (s, j) => lowRating(s, j) || fewDone(s, j);
 const tier = s => s.sub ? R.SUBS[s.sub.tier].rank : 0, maxJobs = s => tier(s) ? R.plusJobs : R.JOB.maxBooked;
 // rough profit: pay minus fuel for the drive there and the haul, and your share of the equipment. Wear, food and sleep are left out
-function estimate(s, j, dead) { const mi = dead + j.mi, fuel = mi / mpg(s) * fuelPrice(here(s), veh(s).fuel, s.t), hrs = mi / R.PACE.normal.mph; return { mi, fuel, gear: j.yours || 0, net: j.pay - fuel - (j.yours || 0), hrs, rate: (j.pay - fuel - (j.yours || 0)) / (hrs + 1) }; }
+function estimate(s, j, dead) { const mi = dead + j.mi, fuel = mi / mpg(s) * fuelPrice(here(s), veh(s).fuel, s.t), hrs = mi / R.PACE.normal.mph, pp = j.pmt ? null : permitPlan(s, j), paper = pp ? pp.cost : 0, net = j.pay - fuel - (j.yours || 0) - paper; return { mi, fuel, gear: j.yours || 0, paper, net, hrs, rate: net / (hrs + 1) }; }
 
 /* rig */
 const rigStage = s => Math.max(veh(s).stage, s.trailer ? trl(s).stage : 1); // bigger rigs are shown more bigger jobs
 const WIDE = Object.fromEntries(D.vehicles.filter(v => /bus/.test(v.name)).map(v => [v.name, { ...v, dW: R.DOORS.w }])); // UPG-4: the same bus with wide rear doors
 const veh = s => (s.ups.doors && WIDE[s.veh]) || D.vehicles.find(v => v.name === s.veh), trl = s => s.trailer ? D.trailers.find(t => t.name === s.trailer) : null;
-function spaces(s) { const o = [vehSpace(veh(s))]; if (s.trailer) o.push(trSpace(trl(s))); if (s.ups.chest) o.push(chestSpace()); return o; }
+function spaces(s) { const o = [vehSpace(veh(s))].filter(Boolean); if (s.trailer) o.push(trSpace(trl(s))); if (s.ups.chest) o.push(chestSpace()); return o; }
 const aboard = s => s.jobs.filter(j => j.at && !j.out); // out = already unloaded, waiting for the customer to sign off
 const size = j => ({ ...j, ...(j.at || j.measured ? j.real : {}) }), dims = j => ({ L: j.real.L, W: j.real.W, H: j.real.H, wt: j.real.wt, tip: j.tip, wx: j.wx });
 function weights(s) { let v = s.ups.chest ? CHEST.empty : 0, t = 0; aboard(s).forEach(j => { if (j.at.sp === 'trailer') t += j.real.wt; else v += j.real.wt; }); return { v, t }; }
@@ -197,6 +217,46 @@ function load(s) {
   const pct = Math.max(pv, pt), band = R.CAP.bands.find(b => pct <= b[0]);
   return { pct, vanLeft, trLeft: tl ? tl.left : null, trWhy: tl ? tl.t : '', wear: band[1] * V.wear / 0.15, brk: band[2] * R.REL[V.rel], vanCargo: w.v, trCargo: w.t };
 }
+/* ---------- LAW: licenses and legal driving hours ---------- */
+// 0 = nothing needed, 1 = federal registration, 2 = commercial license
+const rigLaw = (v, t) => { const c = v.gvwr + (t ? t.gvwr : 0); return v.gvwr > R.LAW.cdl.over || t && t.gvwr > R.LAW.cdl.trailer && c > R.LAW.cdl.over ? 2 : c > R.LAW.reg.over ? 1 : 0; };
+const lawful = s => rigLaw(veh(s), trl(s)) > 0;
+const lawNo = (s, v, t) => { const n = rigLaw(v, t); return n && !s.reg ? `You need a ${R.LAW.reg.name.toLowerCase()} first` : n === 2 && !s.cdl ? `You need a ${R.LAW.cdl.name.toLowerCase()} first` : ''; };
+function applyReg(s) { if (s.reg || s.regDue) return ''; if (s.cash < R.LAW.reg.price) return 'Not enough cash'; const [a, b] = R.LAW.reg.days, d = a + Math.floor(roll(s) * (b - a + 1)); s.regDue = s.t + d * 1440; cash(s, -R.LAW.reg.price, 'LAW-1', 'Applied for federal registration'); return ''; }
+const cdlNo = s => !s.reg ? 'Get your federal registration first' : s.totals.jobs < R.LAW.cdl.jobs ? `Finish ${R.LAW.cdl.jobs} deliveries first. You have ${s.totals.jobs}` : isNew(s) || rating(s) < R.LAW.cdl.rating ? `You need a ${R.LAW.cdl.rating.toFixed(1)} rating` : s.trip ? 'Park in a city first' : s.cash < R.LAW.cdl.price ? 'Not enough cash' : '';
+function getCdl(s) { if (s.cdl) return ''; const no = cdlNo(s); if (no) return no; cash(s, -R.LAW.cdl.price, 'LAW-2', 'Commercial license course and road test'); pass(s, R.LAW.cdl.days * 1440, 'LAW-2', 'Commercial license course'); s.energy = 100; s.drove = 0; s.cdl = true; log(s, 'LAW-2', 'Passed. You hold a commercial license'); return ''; }
+const hoursLeft = s => lawful(s) ? Math.max(0, R.LAW.hours - (s.drove || 0)) : null;
+
+/* ---------- PMT: permits for a booked job ---------- */
+// What this job needs on your rig. Before loading it goes by the listing, or by your own measurements
+function permitOf(s, j) {
+  const V = veh(s), T = trl(s), w = weights(s), base = V.curb + R.CAP.driver + (T ? T.empty : 0) + w.v + w.t;
+  if (j.at) { const S = spaces(s).find(k => k.id === j.at.sp); return S && !S.box ? overOf(S, j.at, base) : null; }
+  const z = size(j), it = { L: z.L, W: z.W, H: z.H, wt: z.wt, tip: j.tip, wx: j.wx }; let best, any1 = false;
+  for (const S of spaces(s)) { if (S.box || !turns(it).some(o => !whyNot(it, o, S))) continue; const k = bestOver(it, S, base + it.wt); if (!any1 || !k) { best = k; any1 = true; } if (!k) return null; }
+  if (any1) return best; const g = smallest(it, 1); return g ? bestOver(it, g.s, g.v.curb + R.CAP.driver + (g.t ? g.t.empty : 0) + it.wt) || null : null;
+}
+// Each office rerolls its backlog every game week: 0 normal, half its swing when busy, all of it when backed up
+function office(s, st) { const o = D.office[st], x = rng(s.seed + Math.floor(s.t / 10080) * 131 + st.charCodeAt(0) * 977 + st.charCodeAt(1) * 31)(), b = x < 0.6 ? 0 : x < 0.85 ? 1 : 2; return { st, fee: o[0], days: o[1] + o[2] * b / 2, state: ['Normal', 'Busy', 'Backed up'][b] }; }
+function permitPlan(s, j, rush) {
+  const k = permitOf(s, j); if (!k) return null; const off = statesOn(path(j.from, j.to)).map(x => office(s, x)), fee = off.reduce((a, o) => a + o.fee, 0) * (k.heavy ? 2 : 1), can = !off.some(o => o.state === 'Backed up'), wait = Math.max(...off.map(o => o.days)), pilot = pilotCost(k, j.mi);
+  return { k, off, sts: off.map(o => o.st), fee: fee * (rush ? 2 : 1), wait: rush ? wait / 2 : wait, pilot, cost: fee * (rush ? 2 : 1) + pilot, canRush: can };
+}
+const covers = (p, k) => p.w >= k.w - 1 && p.h >= k.h - 1 && (p.heavy || !k.heavy);
+// '' = none needed, or 'missing', 'waiting', 'ready', or 'wrong' when the load is bigger than the permit says
+function permitState(s, j) { const k = permitOf(s, j), p = j.pmt; if (!k) return ''; return !p ? 'missing' : !covers(p, k) ? 'wrong' : p.ready > s.t ? 'waiting' : 'ready'; }
+function getPermit(s, j, rush) {
+  const p = permitPlan(s, j, rush), st = permitState(s, j); if (!p || st === 'waiting' || st === 'ready') return ''; if (rush && !p.canRush) return 'Rush service is not offered while an office is backed up'; const cost = p.cost - (j.pmt ? Math.min(p.pilot, j.pmt.pilot) : 0); if (s.cash < cost) return 'Not enough cash';
+  j.pmt = { sts: p.sts, ready: Math.round(s.t + p.wait * 1440), w: Math.ceil(p.k.w), h: Math.ceil(p.k.h), heavy: p.k.heavy, pilot: p.pilot, paid: (j.pmt ? j.pmt.paid : 0) + cost }; cash(s, -cost, 'PMT-1', `Permits for J${j.n}, ${p.sts.length} state${p.sts.length > 1 ? 's' : ''}${p.pilot ? ' and a pilot car' : ''}`); return '';
+}
+function waitPermit(s, j) { if (!j.pmt || s.trip) return; const m = j.pmt.ready - s.t; if (m <= 0) return; pass(s, m, 'PMT-2', `Waited for the permits for J${j.n}`); if (m >= 600) { s.energy = 100; s.drove = 0; } else s.energy = Math.min(100, s.energy + m / 7); }
+const oversize = s => aboard(s).filter(j => j.at.sp !== 'chest' && permitOf(s, j));
+// States on this drive that an oversize item on board has no permit for
+function unpermitted(s, p) { const sts = statesOn(p); return [...new Set(oversize(s).flatMap(j => { const ok = permitState(s, j) === 'ready'; return sts.filter(x => !ok || !j.pmt.sts.includes(x)); }))]; }
+const daylight = s => hour(s) >= R.PMT.dawn && hour(s) < R.PMT.dusk;
+function parkNight(s) { const h = (24 + R.PMT.dawn - hour(s)) % 24, to = bed(s).to; if (h <= 0) return; pass(s, h * 60 + 0.01, 'PMT-3', 'Parked until daylight'); s.energy = Math.max(s.energy, Math.min(to, s.energy + to * h / 9)); if (h > 9.9) s.drove = 0; }
+const legNow = s => s.trip.path.slice(s.trip.i, s.trip.i + 2);
+const caughtRisk = s => s.trip && oversize(s).length && unpermitted(s, legNow(s)).length ? R.PMT.catch : 0;
 function blocks(s, sp, skip) { const o = aboard(s).filter(j => j.at.sp === sp && j.n !== skip).map(j => ({ x: j.at.x, y: j.at.y, l: j.at.l, w: j.at.w, h: j.at.h, j })); if (sp === 'van' && s.ups.chest) o.push({ x: s.ups.chest.x, y: s.ups.chest.y, l: s.ups.chest.l, w: s.ups.chest.w, h: CHEST.outH, chest: true }); return o; }
 // The single question the whole game asks: can this go here?
 function check(s, j, sp, x, y, rot, tip) {
@@ -420,17 +480,19 @@ function joinSub(s, t) {
 }
 const quitSub = s => { if (s.sub) { s.sub.end = true; delete s.sub.next; } };
 // brings careers from older versions up to date
-function modern(s) { if (s.ups.pro) { delete s.ups.pro; s.sub = { tier: 'premium', due: (Math.floor(s.t / 10080) + 1) * 10080, end: true }; log(s, 'MON-2', 'The Board Pro became Odd Loads Premium until your paid week ends'); } return s; }
-function tickWorld(s, a) { if (Math.floor(a / 60) !== Math.floor(s.t / 60)) fillBoard(s); while (Math.floor(s.t / 10080) > s.week) { s.week++; cash(s, -veh(s).week, 'MON-1', 'Weekly insurance and parking'); } while (s.note && s.t >= s.note.due) noteWeek(s); takeBack(s); while (s.sub && s.t >= s.sub.due) { const u = s.sub; if (u.next) { u.tier = u.next; delete u.next; } const c = R.SUBS[u.tier]; if (u.end || s.cash < c.week) { log(s, 'MON-2', u.end ? `${c.name} ended` : `${c.name} canceled: not enough cash`); delete s.sub; } else { u.due += 10080; cash(s, -c.week, 'MON-2', `${c.name}, weekly`); } } while (s.club && s.t >= s.club.due) { const c = R.CLUB[s.club.tier]; if (s.club.end || s.cash < c.week) { log(s, 'CLUB-1', s.club.end ? `${c.name} ended` : 'Road Club canceled: not enough cash'); delete s.club; } else { s.club.due += 10080; s.club.paid = (s.club.paid || 0) + c.week; cash(s, -c.week, 'CLUB-1', `${c.name}, weekly`); } } }
-function sleep(s, kind) { const k = R.SLP[kind], cost = kind === 'motel' ? rnd5(k.cost * region(here(s))[2]) : 0; if (cost > s.cash) return 'Not enough cash for a motel'; if (cost) cash(s, -cost, 'SLP-4', 'Motel'); pass(s, k.hours * 60, kind === 'nap' ? 'SLP-5' : 'SLP-3', kind === 'nap' ? 'Nap' : kind === 'motel' ? 'Slept at a motel' : `Slept in the ${noun(s)}`); if (kind !== 'nap') delete s.kit; s.energy = k.to ? Math.max(s.energy, k.to) : Math.min(100, s.energy + k.add); return ''; }
+function modern(s) { if (s.ups.pro) { delete s.ups.pro; s.sub = { tier: 'premium', due: (Math.floor(s.t / 10080) + 1) * 10080, end: true }; log(s, 'MON-2', 'The Board Pro became Odd Loads Premium until your paid week ends'); } if (s.reg === undefined) { s.reg = rigLaw(veh(s), trl(s)) > 0; s.cdl = false; s.drove = 0; if (s.reg) log(s, 'LAW-1', 'Your rig needs federal registration now. Yours was filed for you, free'); } return s; }
+function tickWorld(s, a) { if (s.regDue && s.t >= s.regDue) { delete s.regDue; s.reg = true; log(s, 'LAW-1', 'Your federal registration came through'); } if (Math.floor(a / 60) !== Math.floor(s.t / 60)) fillBoard(s); while (Math.floor(s.t / 10080) > s.week) { s.week++; cash(s, -veh(s).week, 'MON-1', 'Weekly insurance and parking'); } while (s.note && s.t >= s.note.due) noteWeek(s); takeBack(s); while (s.sub && s.t >= s.sub.due) { const u = s.sub; if (u.next) { u.tier = u.next; delete u.next; } const c = R.SUBS[u.tier]; if (u.end || s.cash < c.week) { log(s, 'MON-2', u.end ? `${c.name} ended` : `${c.name} canceled: not enough cash`); delete s.sub; } else { u.due += 10080; cash(s, -c.week, 'MON-2', `${c.name}, weekly`); } } while (s.club && s.t >= s.club.due) { const c = R.CLUB[s.club.tier]; if (s.club.end || s.cash < c.week) { log(s, 'CLUB-1', s.club.end ? `${c.name} ended` : 'Road Club canceled: not enough cash'); delete s.club; } else { s.club.due += 10080; s.club.paid = (s.club.paid || 0) + c.week; cash(s, -c.week, 'CLUB-1', `${c.name}, weekly`); } } }
+// How well you sleep in what you drive
+const bed = s => ({ ...R.SLP.van, to: /Sleeper|Heavy-haul/.test(s.veh) ? 95 : /Day cab/.test(s.veh) ? 60 : R.SLP.van.to });
+function sleep(s, kind) { const k = kind === 'van' ? bed(s) : R.SLP[kind], cost = kind === 'motel' ? rnd5(k.cost * region(here(s))[2]) : 0; if (cost > s.cash) return 'Not enough cash for a motel'; if (cost) cash(s, -cost, 'SLP-4', 'Motel'); pass(s, k.hours * 60, kind === 'nap' ? 'SLP-5' : 'SLP-3', kind === 'nap' ? 'Nap' : kind === 'motel' ? 'Slept at a motel' : `Slept in the ${noun(s)}`); if (kind !== 'nap') { delete s.kit; s.drove = 0; } s.energy = k.to ? Math.max(s.energy, k.to) : Math.min(100, s.energy + k.add); return ''; }
 const here = s => s.trip ? s.trip.path[s.trip.i] : s.city;
 function drive(s, to, job) { if (s.trip || s.jobs.some(j => j.out)) return; delete s.kit; const p = path(s.city, to); let legs = p.slice(1).map((c, i) => ROAD[p[i]][c]); if (to === s.city) { p.push(to); legs = [job ? job.mi : 20]; }
   s.trip = { to, path: p, legs, i: 0, at: 0, total: legs.reduce((a, b) => a + b, 0), done: 0, job: job ? job.n : 0 }; s.jobs.forEach(j => j.fresh = false); log(s, 'CLK-2', `Left ${s.city} for ${to}, ${s.trip.total} miles`); }
 const left = s => s.trip ? s.trip.total - s.trip.done : 0;
 // Moves the truck. Returns 'arrived', 'event', 'low', 'empty', 'tired' or ''.
 function step(s, min) {
-  const T = s.trip; if (!T || s.ev) return ''; const P = R.PACE[s.pace], a = s.t, L = load(s); let mi = P.mph * min / 60; const rem = T.legs[T.i] - T.at; mi = Math.min(mi, rem); min = mi / P.mph * 60;
-  s.t += min; T.at += mi; T.done += mi; s.totals.miles += mi; s.odo += mi; s.sinceEvt += mi;
+  const T = s.trip; if (!T || s.ev) return ''; if (!daylight(s) && oversize(s).length) return 'dark'; const P = R.PACE[s.pace], a = s.t, L = load(s); let mi = P.mph * min / 60; const rem = T.legs[T.i] - T.at; mi = Math.min(mi, rem); min = mi / P.mph * 60;
+  s.t += min; T.at += mi; T.done += mi; s.totals.miles += mi; s.odo += mi; s.sinceEvt += mi; const d0 = s.drove || 0; s.drove = d0 + min / 60;
   const f0 = s.fuel; s.fuel = Math.max(0, s.fuel - mi / mpg(s)); s.cond = Math.max(5, s.cond - mi / 300 * L.wear);
   const e0 = s.energy; s.energy = Math.max(0, s.energy - min / 60 * (night(s) ? R.SLP.nightDrain : R.SLP.dayDrain));
   s.jobs.forEach(j => { if (!j.at) { if (T.job === j.n) j.dead += mi; return; } const p = R.DMG.bumpPerMile * R.DMG.frag[j.frag] * P.dmg * (s.ups.straps ? R.DMG.straps : 1) * (s.ups.blankets ? R.DMG.blankets : 1) * mi; if (roll(s) < p) { j.dmg += uni(() => roll(s), 1, 5); log(s, 'DMG-1', `J${j.n} took a knock. Damage ${j.dmg.toFixed(1)}`); } });
@@ -439,6 +501,7 @@ function step(s, min) {
   if (s.fuel <= 0) { s.fuel = 0; s.ev = { id: 'empty' }; return 'event'; }
   if (s.energy <= 0) { s.ev = { id: 'asleep' }; return 'event'; }
   if (e0 >= R.SLP.drowsy && s.energy < R.SLP.drowsy) { log(s, 'SLP-2', 'Getting drowsy'); return 'tired'; }
+  if (d0 < R.LAW.hours && s.drove >= R.LAW.hours && lawful(s)) { log(s, 'LAW-3', `${R.LAW.hours} hours driven since your last long rest`); return 'hours'; }
   const tank = veh(s).tank; if (f0 >= tank / 6 && s.fuel < tank / 6) { log(s, 'FUEL-2', 'Low fuel'); return 'low'; }
   const e = nextEvent(s, mi, L); if (e) { s.ev = e; s.sinceEvt = 0; log(s, 'EVT-1', `Road event: ${EV[e.id].name}`); return 'event'; }
   return '';
@@ -462,6 +525,11 @@ const EV = {
   ticket: { name: 'Blue lights behind you', rate: s => s.pace === 'fast' ? 0.9 : 0, text: '"Do you know how fast you were going?"', o: [{ t: 'Be polite', d: '20 minutes. 35% chance of just a warning', h: 0.35, p: 0.65, bad: { c$: -190, msg: 'A $190 ticket.' }, ok: 'A warning. Slow down.' }, { t: 'Argue', d: '40 minutes. 10% chance it works', h: 0.7, p: 0.9, bad: { c$: -280, msg: 'A $280 ticket and a lecture.' }, ok: 'He actually lets you go.' }] },
   tip: { name: 'Friendly trucker', rate: () => 0.25, text: 'A driver at the pump looks over your van and grins.', o: [{ t: 'Have a coffee together', d: '30 minutes, picks you up a little', h: 0.5, c$: -4, en: 8 }, { t: 'Wave and roll on', d: 'No change' }] },
   doze: { name: 'You drifted onto the rumble strip', rate: s => s.energy < R.SLP.exhausted ? 9 : s.energy < R.SLP.drowsy ? 3 : 0, text: 'You do not remember the last two miles.', o: [{ t: 'Pull over and nap', d: '2 hours, some energy back', nap: true }, { t: 'Open the window and push on', d: '40% chance of a crash into the barrier', p: 0.4, bad: { c$: -700, c: -12, dmg: 14, h: 2, msg: 'You hit the barrier. Everyone is fine. The van is not.' }, ok: 'You make it a while longer.' }] },
+  hours: { name: 'Logbook check', rate: s => lawful(s) && s.drove > R.LAW.hours ? 5 : 0, text: 'An officer waves you in and reads your log. You have driven past your legal hours.', o: [{ t: 'Take the fine and park', d: `$${R.LAW.hoursFine} and a required 10 hour rest`, c$: -R.LAW.hoursFine, sleep: 'van' }] },
+  scale: { name: 'Overweight at the scale', rate: (s, L) => lawful(s) && L.pct > 1 ? 2.5 : 0, text: 'The light turns red. Your rig weighs more than it is rated for.', o: [{ t: 'Pay the fine', d: `1 hour, $${R.LAW.overFine}`, h: 1, c$: -R.LAW.overFine }] },
+  weigh: { name: 'Pulled into a weigh station', rate: caughtRisk, text: 'The officer walks around your load with a tape measure. "Where are your permits?"', o: [] },
+  pilot: { name: 'Your pilot car is late', rate: s => aboard(s).some(j => j.pmt && j.pmt.pilot) ? 0.5 : 0, text: 'You cannot roll without it, and the driver is not answering.', o: [{ t: 'Wait', d: '1 to 3 hours', h: s => 1 + 2 * roll(s) }, { t: 'Call another one', d: '30 minutes, $400', h: 0.5, c$: -400 }] },
+  bridge: { name: 'Low bridge ahead', rate: s => oversize(s).some(j => permitOf(s, j).tall) ? 0.6 : 0, text: 'The sign gives a height you do not like.', o: [{ t: 'Go around', d: '1.5 hours, about 40 miles of fuel', h: 1.5, burn: 40 }, { t: 'Creep under it', d: '30% chance you scrape the load', h: 0.3, p: 0.3, bad: { dmg: 12, msg: 'A long, slow screech from above.' }, ok: 'Two inches to spare. You start breathing again.' }] },
   crowd: { name: 'Attention at the gas station', rate: s => aboard(s).some(j => j.cat === 'Signs and Oddities') ? 1.2 : 0, text: 'People want photos with your cargo.', o: [{ t: 'Sell photos for $5', d: '40 minutes', h: 0.7, c$: 65 }, { t: 'Leave quickly', d: 'No change' }] },
   empty: { name: 'Out of fuel', rate: () => 0, text: 'The engine coughs twice and quits.', o: [{ t: 'Call for a fuel delivery', d: '2 hours, $150 and 5 gallons', h: 2, c$: -150, gal: 5 }] },
   asleep: { name: 'You cannot keep your eyes open', rate: () => 0, text: 'Your body has made the decision for you. You pull into a rest area.', o: [{ t: 'Sleep in the van', d: '10 hours, back to 80% energy', sleep: 'van' }] }
@@ -495,6 +563,7 @@ const TWD = {
 const clubNow = s => !s.club ? '' : s.t >= s.club.from ? s.club.tier : s.club.was || ''; // the plan in force right now
 const clubUsed = s => (s.calls || []).filter(t => t > s.t - R.CLUB.days * 1440).length, clubLeft = s => { const c = clubNow(s); return c ? Math.max(0, R.CLUB[c].calls - clubUsed(s)) : 0; };
 function towPlan(s) { const T = s.trip, back = T.at, on = T.legs[T.i] - T.at, a = on <= back; return { mi: Math.max(1, Math.round(a ? on : back)), to: T.path[T.i + (a ? 1 : 0)], ahead: a }; }
+const fixCost = s => rnd5(R.EVT.breakdown * repairCost(s) / R.MON.repairPerPoint); // bigger rigs have dearer breakdowns
 const COVERED = ['flat', 'heat', 'alt', 'dead', 'empty', 'lock', 'stuck'];
 // what a plan would do about this event, or null if it is not a roadside problem
 function clubHelp(s, id, tier) {
@@ -503,13 +572,14 @@ function clubHelp(s, id, tier) {
   if (id === 'lock') return free('30 minutes, free', 0.5); if (id === 'stuck') return free('45 minutes, free winch-out', 0.75);
   if (id === 'alt') return { ...free('1 hour. The visit is free, the part is $150', 1), c$: -150, c: 3 };
   if (id === 'empty') { const g = C.gas ? 0 : Math.round(5 * fuelPrice(here(s), veh(s).fuel, s.t)); return { ...free(`1 hour and 5 gallons, ${g ? `free delivery, $${g} for the fuel` : 'all free'}`, 1), c$: -g, gal: 5 }; }
-  if (id === 'dead') { const w = towPlan(s), over = Math.max(0, w.mi - C.tow) * R.EVT.tow.mile, h = Math.round((3.75 + w.mi / 50) * 4) / 4; return { ...free(`Tow to ${w.to}, ${w.mi} miles, ${over ? `$${over} for the miles past ${C.tow}` : 'free'}. Then the repair: $${R.EVT.breakdown}. ${h} hours in all`, h), c$: -over - R.EVT.breakdown, c: 6, tow: true }; }
+  if (id === 'dead') { const w = towPlan(s), over = Math.max(0, w.mi - C.tow) * R.EVT.tow.mile, h = Math.round((3.75 + w.mi / 50) * 4) / 4; return { ...free(`Tow to ${w.to}, ${w.mi} miles, ${over ? `$${over} for the miles past ${C.tow}` : 'free'}. Then the repair: $${fixCost(s)}. ${h} hours in all`, h), c$: -over - fixCost(s), c: 6, tow: true }; }
   return null;
 }
 // The choices for the event on screen. The club comes first when it can help.
 function evOpts(s) {
   const id = s.ev.id; let o = EV[id].o;
-  if (id === 'dead') { const w = towPlan(s), fee = R.EVT.tow.hook + R.EVT.tow.mile * w.mi, h = Math.round((4 + w.mi / 50) * 4) / 4; o = [{ t: `Pay for a tow to ${w.to}`, d: `${w.mi} miles, $${fee}. Then the repair: $${R.EVT.breakdown}. ${h} hours in all`, h, c$: -fee - R.EVT.breakdown, c: 6, tow: true }, { t: 'Fix it on the shoulder', d: '3.5 hours, $90. 45% chance it fails and you pay for the tow anyway', h: 3.5, c$: -90, en: -10, p: 0.45, bad: { h, c$: -fee - R.EVT.breakdown, c: 6, tow: true, msg: 'It ran for ten seconds.' }, ok: 'It is ugly, but it runs.' }]; }
+  if (id === 'dead') { const w = towPlan(s), fee = R.EVT.tow.hook + R.EVT.tow.mile * w.mi, h = Math.round((4 + w.mi / 50) * 4) / 4; o = [{ t: `Pay for a tow to ${w.to}`, d: `${w.mi} miles, $${fee}. Then the repair: $${fixCost(s)}. ${h} hours in all`, h, c$: -fee - fixCost(s), c: 6, tow: true }, { t: 'Fix it on the shoulder', d: '3.5 hours, $90. 45% chance it fails and you pay for the tow anyway', h: 3.5, c$: -90, en: -10, p: 0.45, bad: { h, c$: -fee - fixCost(s), c: 6, tow: true, msg: 'It ran for ten seconds.' }, ok: 'It is ugly, but it runs.' }]; }
+  if (id === 'weigh') { const J = oversize(s), sts = [...new Set(J.flatMap(j => statesOn(path(here(s), j.to))))], fee = sts.reduce((a, x) => a + D.office[x][0], 0) * 2, tot = R.PMT.fine + fee; o = [{ t: 'Pay up and wait for emergency permits', d: `$${R.PMT.fine.toLocaleString('en-US')} fine, $${fee} for permits, 24 hours`, h: 24, c$: -tot, permit: sts, rested: true }, { t: 'Talk your way out of it', d: `15% chance it works. If not, the fine is $${(R.PMT.fine * 1.5).toLocaleString('en-US')}`, h: 0.5, p: 0.85, bad: { h: 24, c$: -R.PMT.fine * 1.5 - fee, permit: sts, rested: true, msg: 'He has heard them all. You wait for permits.' }, ok: 'He shakes his head and waves you through.' }]; }
   const c = clubNow(s), help = c && clubLeft(s) ? clubHelp(s, id, c) : null; return help ? [{ ...help, d: `${help.d}. ${clubLeft(s)} of ${R.CLUB[c].calls} calls left` }, ...o] : o;
 }
 // Why the club is not on offer, for members only
@@ -527,17 +597,17 @@ function roadLog(s) {
 function towIn(s) { const T = s.trip, w = towPlan(s), end = w.ahead && T.i + 1 >= T.path.length - 1; s.city = w.to; s.trip = null; if (end) { const jb = s.jobs.find(j => j.n === T.job && j.from === j.to && j.at); if (jb) jb.arr = true; } log(s, 'EVT-4', `Towed ${w.mi} miles to ${w.to}`); return w; }
 
 // Paid help without a plan, to compare a club call against
-const evPlain = (id, w) => id === 'dead' ? [R.EVT.tow.hook + R.EVT.tow.mile * w.mi + R.EVT.breakdown, 4 + w.mi / 50] : { flat: [160, 0.75], heat: [15, 1.5], alt: [420, 2], empty: [150, 2], lock: [110, 1], stuck: [150, 1] }[id];
+const evPlain = (s, id, w) => id === 'dead' ? [R.EVT.tow.hook + R.EVT.tow.mile * w.mi + fixCost(s), 4 + w.mi / 50] : { flat: [160, 0.75], heat: [15, 1.5], alt: [420, 2], empty: [150, 2], lock: [110, 1], stuck: [150, 1] }[id];
 function choose(s, o, j) {
   let msg = '', e = o, towed = null; const id0 = !j && s.ev ? s.ev.id : '', c0 = s.cash, t0 = s.t, cov = COVERED.includes(id0), would = cov ? ['basic', 'plus'].map(k => { const x = clubHelp(s, id0, k); return [-x.c$, x.h]; }) : null;
   if (o.club) { s.calls = [...(s.calls || []).filter(t => t > s.t - R.CLUB.days * 1440), s.t]; log(s, 'CLUB-2', `Road Club call: ${EV[id0].name}`); }
   const val = x => typeof x === 'function' ? x(s) : x;
-  const run = x => { if (x.h) pass(s, val(x.h) * 60, 'CLK-3', o.t); if (x.c$) cash(s, x.c$, 'EVT-2', o.t); if (x.c) s.cond = clamp(s.cond + x.c, 5, 100); if (x.en) s.energy = clamp(s.energy + x.en, 1, 100); if (x.dmg) (j ? [j] : aboard(s)).forEach(k => { k.dmg += x.dmg * R.DMG.frag[k.frag] / 1.2; }); if (j && x.mood) j.mood = clamp(j.mood + x.mood, 0, 6); if (j && x.star) j.star = (j.star || 0) + x.star; if (x.gal) s.fuel += x.gal; if (x.burn) s.fuel = Math.max(0.5, s.fuel - x.burn / mpg(s)); if (x.fuel) { const p = fuelPrice(here(s), veh(s).fuel, s.t) - x.fuel, g = Math.min(veh(s).tank - s.fuel, Math.max(0, s.cash) / p); s.fuel += g; cash(s, -g * p, 'FUEL-1', `${g.toFixed(1)} gallons`); } if (x.nap) sleep(s, 'nap'); if (x.sleep) sleep(s, x.sleep); if (x.tow && s.trip) towed = towIn(s); };
+  const run = x => { if (x.h) pass(s, val(x.h) * 60, 'CLK-3', o.t); if (x.c$) cash(s, x.c$, 'EVT-2', o.t); if (x.c) s.cond = clamp(s.cond + x.c, 5, 100); if (x.en) s.energy = clamp(s.energy + x.en, 1, 100); if (x.dmg) (j ? [j] : aboard(s)).forEach(k => { k.dmg += x.dmg * R.DMG.frag[k.frag] / 1.2; }); if (j && x.mood) j.mood = clamp(j.mood + x.mood, 0, 6); if (j && x.star) j.star = (j.star || 0) + x.star; if (x.gal) s.fuel += x.gal; if (x.burn) s.fuel = Math.max(0.5, s.fuel - x.burn / mpg(s)); if (x.fuel) { const p = fuelPrice(here(s), veh(s).fuel, s.t) - x.fuel, g = Math.min(veh(s).tank - s.fuel, Math.max(0, s.cash) / p); s.fuel += g; cash(s, -g * p, 'FUEL-1', `${g.toFixed(1)} gallons`); } if (x.permit) oversize(s).forEach(k => { const q = permitOf(s, k); k.pmt = { sts: [...new Set([...(k.pmt ? k.pmt.sts : []), ...x.permit])], ready: Math.round(s.t), w: Math.ceil(q.w), h: Math.ceil(q.h), heavy: q.heavy, pilot: k.pmt ? k.pmt.pilot : 0, paid: k.pmt ? k.pmt.paid : 0 }; log(s, 'PMT-4', `Emergency permits issued for J${k.n}`); }); if (x.rested) { s.energy = 100; s.drove = 0; } if (x.nap) sleep(s, 'nap'); if (x.sleep) sleep(s, x.sleep); if (x.tow && s.trip) towed = towIn(s); };
   run(e); if (o.p !== undefined) { if (roll(s) < val(o.p)) { run(o.bad); msg = o.bad.msg; } else { msg = o.ok; if (o.okc) cash(s, o.okc, 'EVT-2', o.t); } } log(s, 'EVT-2', `Chose: ${o.t}${msg ? '. ' + msg : ''}`);
   if (j && o.end) { if (o.end === 'bad') review(s, j, 1, 'Dropped me for a better offer.'); drop(s, j.n); }
   if (towed) msg = `${msg ? msg + ' ' : ''}You were towed ${towed.mi} miles to ${towed.to}, and the van is running again.`;
   // full = what this would have cost without a plan
-  if (cov) { const paid = Math.max(0, c0 - s.cash), h = (s.t - t0) / 60; const alt = o.club ? evPlain(id0, towed) : [paid, h]; s.road = [...(s.road || []).filter(r => r.t > s.t - 60 * 1440), { t: s.t, id: id0, paid, h, club: !!o.club, full: alt[0], fh: alt[1], basic: would[0], plus: would[1] }]; }
+  if (cov) { const paid = Math.max(0, c0 - s.cash), h = (s.t - t0) / 60; const alt = o.club ? evPlain(s, id0, towed) : [paid, h]; s.road = [...(s.road || []).filter(r => r.t > s.t - 60 * 1440), { t: s.t, id: id0, paid, h, club: !!o.club, full: alt[0], fh: alt[1], basic: would[0], plus: would[1] }]; }
   if (!j) s.ev = null; return msg;
 }
 
@@ -552,12 +622,12 @@ const SHOP = [
   { id: 'tarp', name: 'Weather tarp', price: 120, d: 'Protects tarp-friendly items on an open trailer' },
   { id: 'doors', only: 'bus', name: 'Wide rear doors', price: R.DOORS.price, d: `A welder cuts out the narrow rear door and fits double doors. The opening goes from 34 to ${R.DOORS.w} inches wide. They stay with the bus when you trade it in` }
 ];
-const TRAILERS = ['5x8 utility trailer', '5x8 enclosed trailer', '6x12 enclosed trailer', '7x16 enclosed trailer', '5x8 refrigerated trailer', '7x16 equipment trailer', '20-foot car hauler'], VEHICLES = ['Old cargo van', ...Object.keys(R.DEAL.lot)];
+const TRAILERS = ['5x8 utility trailer', '5x8 enclosed trailer', '6x12 enclosed trailer', '7x16 enclosed trailer', '5x8 refrigerated trailer', '7x16 equipment trailer', '20-foot car hauler', '24-foot enclosed car trailer', '7x16 refrigerated trailer', '25-foot deckover trailer', '32-foot gooseneck flatbed', '40-foot gooseneck flatbed', '48-foot flatbed semi-trailer', '53-foot dry van semi-trailer', '53-foot refrigerated semi-trailer', '53-foot step-deck semi-trailer', 'Lowboy semi-trailer', 'Extendable multi-axle lowboy'], VEHICLES = ['Old cargo van', ...Object.keys(R.DEAL.lot)];
 function buy(s, id) {
   const it = SHOP.find(x => x.id === id); if (!it || s.ups[id]) return ''; if (it.only && kind(veh(s)) !== it.only) return `That only fits a ${it.only}`; if (s.cash < it.price) return 'Not enough cash';
   if (id === 'doors' && (s.trip || aboard(s).some(j => j.at.sp !== 'trailer'))) return s.trip ? 'Park in a city first' : 'Empty the bus first';
   if (id === 'chest') { // against the front wall, so it never sits between cargo and the door
-    if (vehSpace(veh(s)).open) return 'It needs a covered vehicle, not an open bed'; const V = vehSpace(veh(s)), x = V.L - CHEST.outL, y = [0, V.W - CHEST.outW].find(q => !blocks(s, 'van').some(b => overlap({ x, y: q, l: CHEST.outL, w: CHEST.outW }, b))); if (y === undefined) return 'It goes against the front wall, and cargo is in the way'; if (CHEST.empty > load(s).vanLeft) return `Your ${noun(s)} is too full to add it`; s.ups.chest = { x, y, l: CHEST.outL, w: CHEST.outW }; } else s.ups[id] = true;
+    if (!vehSpace(veh(s)) || vehSpace(veh(s)).open) return 'It needs a covered vehicle, not an open bed'; const V = vehSpace(veh(s)), x = V.L - CHEST.outL, y = [0, V.W - CHEST.outW].find(q => !blocks(s, 'van').some(b => overlap({ x, y: q, l: CHEST.outL, w: CHEST.outW }, b))); if (y === undefined) return 'It goes against the front wall, and cargo is in the way'; if (CHEST.empty > load(s).vanLeft) return `Your ${noun(s)} is too full to add it`; s.ups.chest = { x, y, l: CHEST.outL, w: CHEST.outW }; } else s.ups[id] = true;
   cash(s, -it.price, 'UPG-1', it.name); return '';
 }
 function removeChest(s) { if (aboard(s).some(j => j.at.sp === 'chest')) return 'Empty it first'; delete s.ups.chest; cash(s, 240, 'UPG-2', 'Sold the freezer chest'); return ''; }
@@ -580,14 +650,14 @@ function quote(s, n, down, weeks) {
 }
 // Things that stop a swap, whatever the price
 function swapNo(s, n) {
-  const v = D.vehicles.find(x => x.name === n); if (s.trip) return 'Park in a city first'; if (s.jobs.some(j => j.at)) return 'Deliver what is on board first'; if (n === s.veh) return 'You already drive this'; if (s.trailer) { const no = pullNo({ ...s, jobs: [], ups: {} }, v, trl(s)); if (no) return `It cannot pull your ${s.trailer}. Sell the trailer first`; } return '';
+  const v = D.vehicles.find(x => x.name === n); if (s.trip) return 'Park in a city first'; if (s.jobs.some(j => j.at)) return 'Deliver what is on board first'; if (n === s.veh) return 'You already drive this'; const law = lawNo(s, v, s.trailer ? trl(s) : null); if (law) return law; if (s.trailer) { const no = pullNo({ ...s, jobs: [], ups: {} }, v, trl(s)); if (no) return `It cannot pull your ${s.trailer}. Sell the trailer first`; } return '';
 }
-const chestFits = v => { const S = vehSpace(v); return !S.open && CHEST.outW <= S.dW && CHEST.outH <= S.dH && CHEST.outL <= S.L && CHEST.outW <= S.W; };
+const chestFits = v => { const S = vehSpace(v); return !!S && !S.open && CHEST.outW <= S.dW && CHEST.outH <= S.dH && CHEST.outL <= S.L && CHEST.outW <= S.W; };
 function putIn(s, v, cond, odo) { delete s.ups.doors; s.veh = v.name; s.cond = cond; s.odo = odo; s.own = { cond, odo }; s.fuel = v.tank; if (s.ups.chest) { if (chestFits(v)) s.ups.chest = { x: v.L - CHEST.outL, y: 0, l: CHEST.outL, w: CHEST.outW }; else { delete s.ups.chest; cash(s, 240, 'UPG-2', 'Sold the freezer chest'); } } }
 function buyVehicle(s, n, down, weeks) {
   const lot = R.DEAL.lot[n] || (n === 'Old cargo van' ? [82, 148200] : null); if (!lot) return 'That is not for sale'; const no = swapNo(s, n); if (no) return no; if (down) { const c = credit(s); if (c.apr === null) return c.t; if (!R.DEAL.downs.includes(down) || !R.DEAL.weeks.includes(weeks)) return 'Pick a down payment and a length'; }
   const q = quote(s, n, down, weeks); if (q.cash > Math.max(0, s.cash)) return `You need $${Math.round(q.cash)} in cash`;
-  const old = s.veh; if (s.note) log(s, 'DEAL-3', `Loan on the ${old} paid off with the trade-in`); delete s.note; cash(s, -q.cash, 'DEAL-1', `Traded the ${old} for a ${n}`); putIn(s, q.v, lot[0], lot[1]); if (q.loan) { s.note = { bal: q.loan, apr: q.apr, pay: q.pay, due: s.t + 10080, late: 0, miss: 0 }; log(s, 'DEAL-2', `Financed $${Math.round(q.loan)} at ${(q.apr * 100).toFixed(1)}% for ${weeks} weeks, $${q.pay} a week`); } return '';
+  const old = s.veh, was = rigStage(s); if (s.note) log(s, 'DEAL-3', `Loan on the ${old} paid off with the trade-in`); delete s.note; cash(s, -q.cash, 'DEAL-1', `Traded the ${old} for a ${n}`); putIn(s, q.v, lot[0], lot[1]); if (q.loan) { s.note = { bal: q.loan, apr: q.apr, pay: q.pay, due: s.t + 10080, late: 0, miss: 0 }; log(s, 'DEAL-2', `Financed $${Math.round(q.loan)} at ${(q.apr * 100).toFixed(1)}% for ${weeks} weeks, $${q.pay} a week`); } freshBoard(s, was); return '';
 }
 // One week of the loan. A missed payment adds a fee and stays owed; too many in a row and the lender takes the vehicle
 function noteWeek(s) {
@@ -602,11 +672,11 @@ function takeBack(s) {
   if (!s.note || !s.note.repo || s.trip || s.jobs.some(j => j.at)) return false; const left = Math.max(0, tradeIn(s) - owed(s)), old = s.veh, v = D.vehicles.find(x => x.name === 'Minivan, high mileage'); delete s.note; log(s, 'DEAL-5', `The lender took back the ${old}`); if (left) cash(s, left, 'DEAL-5', 'What was left after the loan');
   putIn(s, v, 60, 171000); if (s.trailer && pullNo({ ...s, jobs: [], ups: {} }, v, trl(s))) { const t = trl(s); s.trailer = null; cash(s, t.price * 0.6, 'UPG-3', `Sold ${t.name}`); } s.lost = old; return true;
 }
-function buyTrailer(s, n) { const t = D.trailers.find(x => x.name === n); if (s.trailer) return 'Sell your current trailer first'; if (s.cash < t.price) return 'Not enough cash'; const no = pullNo(s, veh(s), t); if (no) return no; s.trailer = n; cash(s, -t.price, 'UPG-3', n); return ''; }
+function buyTrailer(s, n) { const t = D.trailers.find(x => x.name === n); if (s.trailer) return 'Sell your current trailer first'; if (s.cash < t.price) return 'Not enough cash'; const no = pullNo(s, veh(s), t) || lawNo(s, veh(s), t); if (no) return no; const was = rigStage(s); s.trailer = n; cash(s, -t.price, 'UPG-3', n); freshBoard(s, was); return ''; }
 function sellTrailer(s) { if (aboard(s).some(j => j.at.sp === 'trailer')) return 'Empty it first'; const t = trl(s); cash(s, t.price * 0.6, 'UPG-3', `Sold ${t.name}`); s.trailer = null; return ''; }
 function loan(s) { if (s.loan || s.cash >= R.MON.loanBelow) return; s.loan = R.MON.repay; cash(s, R.MON.loan, 'MON-4', 'Loan'); }
 function payLoan(s) { if (s.cash < s.loan) return 'Not enough cash'; cash(s, -s.loan, 'MON-4', 'Loan repaid'); s.loan = 0; return ''; }
 function oddJob(s) { pass(s, R.MON.oddHours * 60, 'MON-5', 'Worked a day job'); s.energy = clamp(s.energy - 30, 1, 100); cash(s, R.MON.oddPay, 'MON-5', 'Day job'); }
 
-root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, VEHICLES, kind, noun, tradeIn, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
+root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, TWP, TWD, SHOP, TRAILERS, VEHICLES, kind, noun, tradeIn, rigLaw, lawful, lawNo, applyReg, cdlNo, getCdl, hoursLeft, permitOf, permitPlan, permitState, getPermit, waitPermit, oversize, unpermitted, statesOn, office, daylight, parkNight, bed, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.8', when: 'December 23, 2026', items: ['Oversize loads: houses, trawlers, wind turbine parts and more, paying five figures', 'Permits: pay each state on the route, wait for the slowest office, or risk the weigh station', 'Oversize loads move only in daylight, and the widest need a pilot car', 'Two licenses in My Rig: federal registration for bigger rigs and a commercial license for semis', 'Nine more vehicles and eleven more trailers, up to a heavy-haul tractor', 'Rigs rated over 10,000 lb may drive 11 hours between 10 hour rests', 'Small jobs pay less, weekly insurance costs more, and each step up earns clearly more', 'If your rig already needs federal registration, you got it free'] },
   { v: '0.7.3', when: 'December 23, 2026', items: ['Smaller text in the job board filters on phones'] },
   { v: '0.7.2', when: 'December 23, 2026', items: ['New phone layout: smaller text, more jobs on screen, and windows that open from the bottom', 'Works with the phone on its side, with the map next to your trip', 'Pick a text size under More'] },
   { v: '0.7.1', when: 'December 23, 2026', items: ['Church bus owners can now swap the narrow rear door for wide double doors. Look in the shop in My Rig'] },

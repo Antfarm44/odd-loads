@@ -20,7 +20,8 @@ for(const [name,w,h,touch] of [['phone',390,780,true],['desk',1280,800,false]]){
     else if(q('[data-a=settle]')){const x=Bot.atDrop(s,j);a={sel:x.do=='haggle'?`#sheet [data-a=haggle][data-v=${x.how}]`:'#sheet [data-a=settle]',w:'drop'+(j.insp.claim?'claim':'')}}
     else if(q('[data-a=drive]'))a={sel:'#sheet [data-a=drive]',w:'plan'};else if(q('[data-a=accept]'))a={sel:'#sheet [data-a=accept]',w:'accept'};else if(q('[data-a=sleep]'))a={sel:'#sheet [data-a=sleep][data-v=van]',w:'rest'};else a={sel:'?'+document.getElementById('sheetin').innerText.slice(0,80)}}
    else{const x=Bot.decide(s);const tab=document.getElementById('app').dataset.tab;const T=t=>({sel:`#tabs [data-v=${t}]`});
-    if(x.do=='go'){if(tab!='trip')a=T('trip');else a=document.querySelector('[data-a=speed][data-v="20"][aria-pressed=true]')?{wait:1}:{sel:'[data-a=speed][data-v="20"]',w:'drive'}}
+    if(x.do=='reg'){G.applyReg(s);a={wait:1}}else if(x.do=='permit'){if(G.getPermit(s,G.find(s,x.n)))s.cash+=3000;a={wait:1}}else if(x.do=='permitwait'){G.waitPermit(s,G.find(s,x.n));a={wait:1}}else if(x.do=='park'){a=document.querySelector('[data-a=parknight]')?{sel:'[data-a=parknight]'}:{wait:1}}
+    else if(x.do=='go'){if(tab!='trip')a=T('trip');else a=document.querySelector('[data-a=speed][data-v="20"][aria-pressed=true]')?{wait:1}:{sel:'[data-a=speed][data-v="20"]',w:'drive'}}
     else if(x.do=='fuel'){a=tab!='trip'?T('trip'):{sel:'#panel [data-a=fuel]'}}else if(x.do=='sleep')a=tab!='trip'?T('trip'):{sel:'#panel [data-a=rest]'};
     else if(x.do=='deliver')a=tab!='trip'?T('trip'):{sel:'#panel [data-a=drop]'};else if(x.do=='pickup')a=tab!='trip'?T('trip'):{sel:'#panel [data-a=pickup]'};else if(x.do=='drive')a=tab!='trip'?T('trip'):{sel:`#panel [data-a=plan][data-n="${x.n}"]`};
     else if(x.do=='accept')a=tab!='jobs'?T('jobs'):document.querySelector(`.job[data-n="${x.n}"]`)?{sel:`.job[data-n="${x.n}"]`}:document.querySelector('[data-a=more]')?{sel:'[data-a=more]'}:{widen:1};

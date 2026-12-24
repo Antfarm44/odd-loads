@@ -7,7 +7,7 @@ D=dict(items=[[i['name'],i['cat'],i['L'],i['W'],i['H'],i['wt'],i['val'],i['frag'
  cities=[[c['label'],c['lat'],c['lon'],c['size']] for c in CIT],
  edges=sorted({tuple(sorted((a,b)))+(m,) for a in G for b,m in G[a].items()}),
  bends={'|'.join(sorted(k)):(v if sorted(k)==list(k) else v[::-1]) for k,v in BENDS.items()},
- adj=ADJ,sr=SR,reg=REG,cust=[list(c) for c in CUST],reason=REASON,cond={k:list(v) for k,v in COND.items()},first=FN,only=ONLY,
+ adj=ADJ,office={s:list(office(s)[:3]) for s in ADJ},sr=SR,reg=REG,cust=[list(c) for c in CUST],reason=REASON,cond={k:list(v) for k,v in COND.items()},first=FN,only=ONLY,
  tw=[[t[0],t[1],t[2],t[3]] for t in TW])
 json.dump(D,open('data.json','w'))
 # fit fixtures so the browser code can be checked against the database code
