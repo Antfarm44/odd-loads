@@ -378,6 +378,8 @@ Account.onLost = () => { if (s) { playing = false; try { localStorage.setItem(KE
 const sum = c => `${esc(c.name)}: ${when(c.t)}, ${usd(c.cash)}, ${c.totals.jobs} jobs done`;
 
 /* ---------- more ---------- */
+// iPhones zoom the whole page in when a box with text under 16px is tapped. This stops that; pinching to zoom still works there
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) document.querySelector('meta[name=viewport]').content += ',maximum-scale=1';
 const sizeNow = () => document.documentElement.dataset.size || 'normal';
 function setSize(z) { document.documentElement.dataset.size = z; try { localStorage.setItem('oddloads.size', z); } catch (e) { } }
 try { const z = localStorage.getItem('oddloads.size'); if (z) setSize(z); } catch (e) { }
