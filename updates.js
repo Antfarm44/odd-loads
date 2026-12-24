@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.7.2', when: 'December 23, 2026', items: ['New phone layout: smaller text, more jobs on screen, and windows that open from the bottom', 'Works with the phone on its side, with the map next to your trip', 'Pick a text size under More'] },
   { v: '0.7.1', when: 'December 23, 2026', items: ['Church bus owners can now swap the narrow rear door for wide double doors. Look in the shop in My Rig'] },
   { v: '0.7', when: 'December 23, 2026', items: ['The dealership is open in My Rig: trade in your van for a church bus, a bigger van, a refrigerated van or a pickup', 'Pay in full or by the week. Your star rating sets your interest rate', 'Five more trailers, from a 6x12 enclosed to a 20-foot car hauler, including a refrigerated one', 'Better vehicles break down less, and bigger rigs are shown more mid-size jobs', 'Each vehicle and trailer has its own look on the road'] },
   { v: '0.6.1', when: 'December 23, 2026', items: ['Roads on the map now follow real highways instead of cutting across lakes and the sea. Distances and pay are the same', 'Coastlines and state lines are more detailed'] },

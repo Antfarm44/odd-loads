@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),A=require('assert');
 const c=await b.newContext({viewport:{width:390,height:800},hasTouch:true}),p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>/Content Security|Refused/.test(m.text())&&errs.push(m.text()));await c.route('https://*.supabase.co/**',F.route);
 await p.goto('http://localhost:8127/');await p.click('[data-v=up]');await p.fill('#gmail','a@x.com');await p.fill('#gpass','long password');await p.click('#ggo');await p.waitForSelector('#co');await p.click('[data-a=begin]');
 const tap=q=>p.locator(q).first().click({timeout:4000}),shot=async(n,full)=>{await p.waitForTimeout(150);await p.screenshot({path:`shots/r-${n}.png`})},T=()=>p.evaluate(()=>GAME.s.t),t0=await T();
-A.match(await p.locator('#f-from option').first().textContent(),/Where I am now \(Kansas City/);const base=await p.textContent('#panel');
+A.match(await p.locator('#f-from option').first().textContent(),/Here \(Kansas City/);const base=await p.textContent('#panel');
 await p.selectOption('#f-from','Denver, CO');A.match(await p.textContent('#panel'),/jobs near Denver, CO/);A.match(await p.locator('.job small').first().textContent(),/Denver, \d+ from you/);await shot('1city');
 await p.selectOption('#f-from','');A.equal((await p.textContent('#panel')).length,base.length,'back to where I am');
 await tap('.job:not(.lock)');await tap('[data-a=room]');A.match(await p.textContent('#sheetin'),/For the .*listed.*120 in long x 52 in wide, up to the front wall/s);await shot('2empty');await tap('[data-a=back]');A.match(await p.textContent('#sheetin'),/Accept job/);await tap('[data-a=accept]');
