@@ -15,4 +15,5 @@ Live page: https://antfarm44.github.io/odd-loads/ (GitHub Pages, repository root
 - Tabs: Jobs, Trip, My Rig, Shop (vehicles, trailers, gear), More.
 - Everyday items and customer messages: `database/items.py` and `database/more.py` (`{a|b}` picks one). Rebuild with `python3 export.py` in a copy of `database/`, then copy only `items`, `reason` and `only` into `data.js` (the map parts of data.js are newer than the scripts) and `fixtures.json` into `tests/`. Rerun `econ.js` afterwards, because the mix of items changes pay.
 - Damage and packing is `R.CARE` (wrapping, straps, checks) with `guard(j)` as the share of knocks that gets through; `wraps`, `wrapUp`, `checkLoad` and `knockRisk` are under CARE. Supplies are `s.sup`. Text about an item in the middle of a sentence uses `G.lowOf(j)`, never `item.toLowerCase()`, because built listings contain names.
+- Automatic stops: `s.selfCheck` (miles between load checks), `s.selfFuel` (range left, gas and diesel only), `s.selfCharge` (electric semi). All handled in `step()`.
 - Rare listings have no filter, count or hint anywhere, by the owner's choice.

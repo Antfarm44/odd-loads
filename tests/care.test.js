@@ -17,4 +17,10 @@ for(const x of [a,b,c,d])A(Math.abs(x.hit-x.est)<.08,'the estimate is honest');A
  const dm=(w,t)=>{j.wrap=w;j.tie=t;j.dmg=0;s.ev={id:'rough'};G.choose(s,{t:'x',p:1,bad:{dmg:7,msg:''}});return j.dmg};A(dm('none',10)>dm('none',100)*2);A(dm('crate',100)<.6);s.ev={id:'strap'};j.tie=5;G.choose(s,G.evOpts(s)[0]);A.equal(j.tie,100)}
 {const s=S(),j=job(s);s.ups.blankets=true;j.at={sp:'van',x:0,y:0,l:j.L,w:j.W,h:j.H};G.modern(s);A.equal(j.wrap,'pads');A.equal(j.tie,80)}
 {const s=S(),j=job(s);G.place(s,j,{...G.spot(s,j),care:{wrap:'foam',tie:'tight'}});j.cust=Object.keys(G.CUST).find(k=>G.CUST[k].honest>2);j.mood=3;j.insp=null;const I=G.inspect(s,j);A(I.nice&&j.mood===4,'they notice good packing')}
-console.log('wrapping and straps: all pass');
+// stopping for fuel by itself at the range you picked
+for(const k in G.EV)G.EV[k]._r=G.EV[k].rate,G.EV[k].rate=()=>0;
+for(const at of [0,50,100,150,200]){const s=S();s.selfFuel=at;s.fuel=G.veh(s).tank;G.drive(s,'Boise, ID');const T=G.veh(s).tank;let low=0,n=0,k=0;while(s.trip&&!s.ev&&k++<9999){s.energy=100;s.drove=0;const c=s.cash,r=G.step(s,.5);if(r==='low')low++;if(r==='fueled'){n++;const left=(T-s.filled.g)*G.mpg(s);A(left<=at&&left>at-2,at+' '+left);A(Math.abs(s.fuel-T)<.01&&Math.abs(c-s.cash-s.filled.cost)<1e-6&&s.pump>=5)}}
+ if(at){A(!s.trip&&n>=2&&!low,'gets there without a warning');}else A(s.ev.id==='empty'&&low===1)}
+{const s=S();s.cash=4;s.selfFuel=200;s.fuel=180/G.mpg(s);const f=s.fuel;G.drive(s,'Boise, ID');let k=0,low=0,n=0;while(!s.ev&&k++<999){s.energy=100;const r=G.step(s,1);if(r==='low')low++;if(r==='fueled')n++}A(low===1&&!n&&s.cash===4,'too poor to stop, so it warns you as before')}
+for(const k in G.EV)G.EV[k].rate=G.EV[k]._r;
+console.log('wrapping, straps and fuel stops: all pass');

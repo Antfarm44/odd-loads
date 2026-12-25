@@ -32,6 +32,7 @@ const R = {
   // Odd Loads subscriptions. Plus judges one job at a time; Premium does everything Plus does and searches the whole board
   SUBS: { plus: { name: 'Odd Loads Plus', week: 175, rank: 1 }, premium: { name: 'Odd Loads Premium', week: 450, rank: 2 } }, plusJobs: 8, wayMiles: 100,
   FUELSTOP: [5, 10], // minutes, picked at random
+  FUELAT: [0, 50, 100, 150, 200], // miles of range left at which it can stop for fuel by itself
   // Dealership. used = condition and miles on the lot. trade = share of the price a dealer pays before wear
   DEAL: { trade: 0.78, wearHalf: 240000, downs: [0.2, 0.35, 0.5], weeks: [12, 26, 52], minJobs: 5, late: 50, misses: 3,
     apr: [[4.7, 0.075], [4.4, 0.11], [4, 0.15], [3.5, 0.2]], // your rating works like a credit score: lowest rating, then yearly interest
@@ -608,12 +609,13 @@ function step(s, min) {
   tickWorld(s, a);
   if (T.at >= T.legs[T.i] - 1e-6) { T.i++; T.at = 0; if (T.i >= T.legs.length || T.stop) { s.city = T.path[T.i]; s.trip = null; const jb = s.jobs.find(j => j.n === T.job && j.from === j.to && j.at); if (jb) jb.arr = true; log(s, 'CLK-2', `Arrived in ${s.city}`); return 'arrived'; } }
   if (au && s.selfCharge !== false && s.fuel > 0 && s.fuel <= veh(s).tank * au.stop) { const g = refuel(s); if (g > veh(s).tank * 0.1) { s.charged = Math.round(g); return 'charged'; } }
+  if (!au && s.selfFuel && s.fuel > 0 && s.fuel * mpg(s) <= s.selfFuel && fuelRoom(s)) { const c = s.cash, g = refuel(s); s.filled = { g, cost: c - s.cash }; return 'fueled'; }
   if (s.fuel <= 0) { s.fuel = 0; s.ev = { id: 'empty' }; return 'event'; }
   if (s.energy <= 0) { s.ev = { id: 'asleep' }; return 'event'; }
   if (e0 >= R.SLP.drowsy && s.energy < R.SLP.drowsy) { log(s, 'SLP-2', 'Getting drowsy'); return 'tired'; }
   if (d0 < R.LAW.hours && s.drove >= R.LAW.hours && lawful(s)) { log(s, 'LAW-3', `${R.LAW.hours} hours driven since your last long rest`); return 'hours'; }
   if (s.selfCheck && T.i < T.legs.length && aboard(s).length && sinceTie(s) >= s.selfCheck) { s.checked = checkLoad(s); return 'checked'; }
-  const tank = veh(s).tank; if (f0 >= tank / 6 && s.fuel < tank / 6) { log(s, 'FUEL-2', 'Low fuel'); return 'low'; }
+  const tank = veh(s).tank; if (f0 >= tank / 6 && s.fuel < tank / 6 && !(!au && s.selfFuel && fuelRoom(s))) { log(s, 'FUEL-2', 'Low fuel'); return 'low'; }
   const e = nextEvent(s, mi, L); if (e) { s.ev = e; s.sinceEvt = 0; log(s, 'EVT-1', `Road event: ${EV[e.id].name}`); return 'event'; }
   return '';
 }
@@ -736,6 +738,8 @@ function choose(s, o, j) {
 
 /* ---------- money, fuel, shop ---------- */
 const unit = s => isAuto(s) ? 'kWh' : 'gallons';
+// Worth stopping by itself: there is room for a tenth of a tank and the cash to pay for it
+const fuelRoom = s => { const n = veh(s).tank * 0.1; return veh(s).tank - s.fuel >= n && s.cash >= n * fuelPrice(here(s), veh(s).fuel, s.t); };
 function refuel(s, dollars) { const p = fuelPrice(here(s), veh(s).fuel, s.t), g = Math.min(veh(s).tank - s.fuel, Math.min(dollars || 1e9, Math.max(0, s.cash)) / p); if (g > 0.05) { s.fuel += g; cash(s, -g * p, 'FUEL-1', `${g.toFixed(isAuto(s) ? 0 : 1)} ${unit(s)} at $${p.toFixed(2)}`); if (s.canOut && !isAuto(s) && s.cash > R.GEAR.can * p) { delete s.canOut; cash(s, -R.GEAR.can * p, 'FUEL-1', 'Refilled the spare can'); } const [a, b] = isAuto(s) ? R.AUTO.charge : R.FUELSTOP; s.pump = a + Math.floor(roll(s) * (b - a + 1)); pass(s, s.pump, 'FUEL-3', isAuto(s) ? 'Stopped to charge' : 'Stopped for fuel'); } return g; }
 const repairCost = s => rnd5(R.MON.repairPerPoint * Math.pow(veh(s).price / 5500, 0.35) * (isAuto(s) ? R.AUTO.fix : 1)); // dearer vehicles have dearer parts
 function repair(s) { const c = repairCost(s), pts = Math.min(100 - s.cond, Math.max(0, s.cash) / c); if (pts < 0.5) return; cash(s, -pts * c, 'WEAR-2', `Repaired ${pts.toFixed(0)} points`); s.cond += pts; }
