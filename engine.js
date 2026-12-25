@@ -429,7 +429,7 @@ function fitsRig(s, j) {
   const it = { L: j.L, W: j.W, H: j.H, wt: j.wt, tip: j.tip, wx: j.wx }, L = load(s); let why = null;
   for (const S of spaces(s)) { const left = S.id === 'trailer' ? L.trLeft : L.vanLeft, dir = turns(S.box ? { ...it, tip: false } : it).map(o => whyNot(it, o, S)); const hit = dir.some(x => !x);
     if (hit) { if (it.wt <= left) { if (!aboard(s).length && !s.ups.chest) return { ok: true, sp: S.id }; const me = { n: -2, real: { L: j.L, W: j.W, H: j.H, wt: j.wt }, tip: j.tip, wx: j.wx, at: null }; if (spot(s, me, S.id, true)) return { ok: true, sp: S.id }; why = { id: 'FIT-4', t: 'No floor space left beside your cargo' }; continue; } why = { id: 'CAP-6', t: `${Math.ceil(it.wt - left).toLocaleString('en-US')} lb over what you can add` }; }
-    else if (!why && !S.box) why = dir[0] && dir[1] ? (dir[0].id === 'FIT-3' && dir[1].id !== 'FIT-3' ? dir[0] : dir[0]) : null; }
+    else if (!S.box && (!why || why.id === 'FIT-5')) why = dir[0] && dir[1] ? (dir[0].id === 'FIT-3' && dir[1].id !== 'FIT-3' ? dir[0] : dir[0]) : null; }
   if (why && why.id === 'FIT-4') return { ok: false, ...why };
   if (COLD(j.wx) && !spaces(s).some(x => x.cold)) why = { id: 'FIT-5', t: 'Needs to stay cold. You have no freezer chest' };
   else if (COLD(j.wx)) why = { id: 'FIT-2', t: 'Too big or heavy for your freezer chest' };
