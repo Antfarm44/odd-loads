@@ -15,13 +15,14 @@ A.equal(G.VEHICLES.map(n=>G.D.vehicles.find(v=>v.name===n)).sort((a,b)=>b.price-
 // tired events always offer something that helps
 {const s=S();G.drive(s,'Denver, CO');s.naps=5;s.energy=32;s.ev={id:'doze'};const o=G.evOpts(s);A(!o.some(x=>x.nap));G.choose(s,o[0]);A.equal(s.energy,70);s.ev={id:'asleep'};s.energy=0;G.choose(s,G.evOpts(s)[0]);A.equal(s.energy,70)}
 // rare listings
-A.equal(Object.keys(G.RARE).length,32);for(const k in G.RARE)A(G.RARE[k].need,k+' fits nothing');
+for(const k in G.RARE)A(G.RARE[k].need,k+' fits nothing');for(const k in G.KIND){let ok=0;for(let i=1;i<=200;i++){const x=G.rareOf(k+'-'+i*37);if(x.need)ok++;A(!/[{}|]/.test(x.name+x.text),x.name);A.equal(G.rareOf(k+'-'+i*37).name,x.name)}A(ok>=180,k+' often fits nothing: '+ok)}A.equal(G.rareOf('nope-1'),null);
 const rares=s=>s.board.filter(b=>b[3]).map(b=>G.jobOf(s,b));
 {const s=S();G.pass(s,3*1440);for(let i=0;i<9;i++)s.reviews.push({stars:5});const R1=rares(s).find(j=>j.rare===1),R2=rares(s).find(j=>j.rare===2);A(R1&&R2);A.match(G.accept(s,R1.n),/Odd Loads Plus/);G.joinSub(s,'plus');A.match(G.accept(s,R2.n),/Odd Loads Premium/);A.equal(G.locked(s,R1),false);A.equal(G.accept(s,R1.n),'');G.joinSub(s,'premium');A.equal(G.accept(s,R2.n),'');A(R2.pay>=900&&R1.pay>=450);A.equal(R1.tw,'');
  const j=G.find(s,R1.n);j.at={sp:'van',x:0,y:0,l:9,w:9,h:9};s.city=j.to;G.unload(s,j);G.inspect(s,j);const r=G.settle(s,j);A.equal(r.first,true);A.equal(s.found[R1.rid].pay,r.pay+r.tip);
- // saves come back the same, and a found item stays away until the set is done
+ // saves come back the same, and a delivered item never comes back
  const c=JSON.parse(JSON.stringify(s));A.deepEqual(rares(c).map(x=>x.pay),rares(s).map(x=>x.pay));for(let d=0;d<150;d++){G.pass(s,1440);const L=rares(s).map(x=>x.rid);A(!L.includes(R1.rid));A.equal(new Set(L).size,L.length);A(rares(s).filter(x=>x.rare===1).length<=3)}
- for(const k in G.RARE)s.found[k]=s.found[k]||{};for(let d=0;d<9;d++)G.pass(s,1440);A(rares(s).length,'they return once the set is complete')}
+ // every fixed haul done: new ones still come at the same pace, for years, for small rigs too
+ for(const k in G.RARE)s.found[k]=s.found[k]||{};const seen=[new Set(),new Set()],fit=new Set();for(let d=0;d<730;d++){G.pass(s,1440);for(const x of rares(s)){if(d<5)continue;A(!G.RARE[x.rid]);seen[x.rare-1].add(x.rid);if(G.rareFits(s,G.rareOf(x.rid)))fit.add(x.rid)}}console.log('two years after the last fixed haul:',seen.map(x=>x.size),'fit an old van:',fit.size);A(seen[0].size>300&&seen[1].size>90&&fit.size>200)}
 // a career saved before this version
 {const s=S();delete s.rareAt;s.board=s.board.filter(b=>!b[3]);G.modern(s);G.pass(s,60);A(rares(s).length);A.equal(G.restPlan(s,'nap').top,50)}
 console.log('rest, electric semi, rare listings: all pass');

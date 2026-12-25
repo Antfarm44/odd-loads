@@ -14,7 +14,7 @@ const R = {
   // The electric semi drives itself: share of the usual tiredness, legal hours, dozing off and repair cost. stop = share of the battery where it pulls in to charge
   AUTO: { drain: 0.5, hours: 0.5, doze: 0.3, fix: 0.45, stop: 0.15, charge: [30, 40], kwh: 0.055, rescue: [60, 250] },
   // Rare and ultra-rare listings: pay compared with an ordinary job, least pay, hours between new ones, how many can be up at once, rating needed
-  RARE: { 1: { name: 'Rare', sub: 'plus', x: 1.6, min: 450, gap: [30, 60], max: 3, minr: 4 }, 2: { name: 'Ultra-rare', sub: 'premium', x: 2, min: 900, gap: [96, 168], max: 2, minr: 4.5 }, near: 600 },
+  RARE: { 1: { name: 'Rare', sub: 'plus', x: 1.85, min: 550, gap: [30, 60], max: 3, minr: 4 }, 2: { name: 'Ultra-rare', sub: 'premium', x: 2.7, min: 1200, gap: [96, 168], max: 2, minr: 4.5 }, near: 600 },
   FIT: { openOverhang: 1.12, heightLimit: 162 },
   CAP: { driver: 200, hardStop: 1.2, bands: [[0.7, 1, 1], [0.9, 1.5, 1], [1, 2.5, 1.5], [Infinity, 5, 3]] }, // up to, wear x, breakdown x
   JOB: { board: 700, mix: { 1: [62, 21, 11, 4, 2], 2: [40, 37, 15, 5, 3], 3: [24, 22, 38, 11, 5], 4: [13, 11, 20, 44, 12], 5: [9, 9, 14, 30, 38] }, cheap: [10000, 0.5], covered: 1.25, maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
@@ -136,12 +136,22 @@ function overOf(S, o, gross) { const w = S.open ? o.w : 0, h = S.open ? o.h + S.
 // The way of standing that needs the least paperwork
 function bestOver(it, S, gross) { let b, bv = Infinity; for (const o of turns(it)) if (!whyNot(it, o, S)) { const k = overOf(S, o, gross), v = k ? Math.max(0, k.w - R.PMT.wide) * 10 + Math.max(0, k.h - R.PMT.tall) + 1 : 0; if (v < bv) { bv = v; b = k; } } return b; }
 const pilotCost = (k, mi) => k && k.pilot ? money(Math.max(R.PMT.pilotMin, mi * R.PMT.pilotMile)) : 0;
-const RARE = {}; (root.RARE || []).forEach(a => { const [id, tier, name, cat, L, W, H, wt, val, frag, tip, wx, hand, text] = a; RARE[id] = { id, tier, name, cat, L, W, H, wt, val, frag, tip: !!tip, wx, hand, text, rar: 4, stack: false, vars: [''], gear: gearFor(wt, L, hand) }; });
+const rareItem = ([id, tier, name, cat, L, W, H, wt, val, frag, tip, wx, hand, text]) => { const x = { id, tier, name, cat, L, W, H, wt, val, frag, tip: !!tip, wx, hand, text, rar: 4, stack: false, vars: [''], gear: gearFor(wt, L, hand) }, g = smallest(x); x.need = g ? g.stage : 0; return x; };
+const RARE = {}; // hauls with one fixed description. Once delivered they never come back
+const KIND = {}; (root.RAREKINDS || []).forEach(a => KIND[a[0]] = a);
+// Any rare haul by its id. 'crate-4821' is number 4821 of the crate kind, and always comes out the same
+const madeC = new Map();
+function rareOf(id) {
+  if (RARE[id]) return RARE[id]; if (madeC.has(id)) return madeC.get(id); const [k, num] = String(id).split('-'), K = KIND[k]; if (!K || !num) return null;
+  const [, tier, cat, L, W, H, wt, val, frag, tip, wx, hand, names, texts] = K, r = rng(num * 7919 + 17); r();
+  const u = r(), size = ([a, b]) => Math.round(a + (b - a) * clamp(u + uni(r, -0.25, 0.25), 0, 1)), say = L => any(r, L).replace(/\{([^}]*)\}/g, (m, o) => any(r, o.split('|')));
+  const x = rareItem([id, tier, say(names), cat, size(L), size(W), size(H), rnd5(size(wt)), Math.round(size(val) / 500) * 500, frag, tip, wx, hand, say(texts)]); if (madeC.size > 500) madeC.clear(); madeC.set(id, x); return x;
+}
 function gearFor(wt, L, hand) { if (hand === 'R') return wt > 15000 ? 'Drives itself on' : wt > 1500 ? 'Electric winch' : 'Loading ramps'; return wt <= 75 ? 'Your own two hands' : wt <= 300 ? 'Hand dolly' : wt <= 700 && L <= 130 ? 'Appliance dolly' : wt <= 5000 ? 'Warehouse forklift' : wt <= 15000 ? 'Heavy forklift' : wt <= 20000 && L <= 300 ? 'Boom truck with operator' : 'Mobile crane with crew'; }
-for (const k in RARE) { const g = smallest(RARE[k]); RARE[k].need = g ? g.stage : 0; }
+(root.RARE || []).forEach(a => RARE[a[0]] = rareItem(a));
 // rid and at0 are set for rare listings: which one it is, and the city it starts in
 function makeJob(n, seed, need, t, rid, at0) {
-  const sp = rid ? RARE[rid] : null, X = sp && R.RARE[sp.tier];
+  const sp = rid ? rareOf(rid) : null, X = sp && R.RARE[sp.tier];
   const r = rng(seed * 7919 + n * 104729); r();
   let i0, it, rig, z;
   if (sp) { it = { ...sp }; rig = smallest(it); need = sp.need; } else for (let k = 0; k < 60; k++) {
@@ -198,16 +208,18 @@ const roll = s => { const f = rng(s.r); const x = f(); s.r = (s.r * 1103515245 +
 function log(s, id, text) { s.log.push([Math.round(s.t), id, text]); if (s.log.length > 300) s.log.shift(); }
 function cash(s, amt, id, why) { amt = Math.round(amt); if (!amt) return; s.cash += amt; log(s, id, `${why}: ${amt < 0 ? '-' : '+'}$${Math.abs(amt).toLocaleString('en-US')}`); }
 // board entries are [job number, needed stage, time posted]; the job itself is rebuilt from its number
-// A new rare listing starts within reach of you, and leans toward ones your rig can take. Each is one of a kind until you have hauled them all
+// A new rare listing starts within reach of you, and leans toward ones your rig can take. The last 24 shown do not come straight back
 function rareFits(s, it) { const V = veh(s), T = trl(s); return spaces(s).some(S => it.wt <= (S.box ? CHEST.max : S.id === 'trailer' ? least(trailerLeft(V, T, 0, 0)).left : V.gvwr - V.curb - R.CAP.driver) && turns(it).some(o => !whyNot(it, o, S))); }
 function fillRare(s) {
   const N = s.rareAt = s.rareAt || { 1: s.t, 2: s.t };
   for (const k of [1, 2]) { const X = R.RARE[k];
     while (s.t >= N[k]) {
       const n = s.nextJob++, r = rng(s.seed * 13 + n * 7717), at = N[k]; N[k] = at + uni(r, X.gap[0], X.gap[1]) * 60;
-      const up = s.board.filter(b => b[3] && RARE[b[3]].tier === k).map(b => b[3]); if (up.length >= X.max) { N[k] = Math.max(N[k], s.t + 60); continue; }
-      const all = Object.values(RARE).filter(x => x.tier === k && x.need && !up.includes(x.id) && !s.jobs.some(j => j.rid === x.id)), fresh = all.filter(x => !(s.found || {})[x.id]), pool = fresh.length ? fresh : Object.values(RARE).filter(x => x.tier === k).every(x => (s.found || {})[x.id]) ? all : []; if (!pool.length) continue;
-      const g = rigStage(s), it = pickW(r, pool, pool.map(x => rareFits(s, x) ? 6 : x.need <= g + 1 ? 1 : 0.3)), near = names.filter(c => miles(here(s), c) <= R.RARE.near), b = [n, it.need, Math.round(at), it.id, pickW(r, near, near.map(c => CITY[c].size))]; if (jobOf(s, b).exp > s.t) s.board.push(b);
+      const up = s.board.filter(b => b[3] && rareOf(b[3]).tier === k).map(b => b[3]); if (up.length >= X.max) { N[k] = Math.max(N[k], s.t + 60); continue; }
+      // half the time a haul you have never done, otherwise a fresh one from the kinds, so there is always something new
+      const gone = id => (s.found || {})[id] || up.includes(id) || s.jobs.some(j => j.rid === id) || (s.shown || []).includes(id), set = Object.values(RARE).filter(x => x.tier === k && x.need && !gone(x.id)), made = Object.values(KIND).filter(a => a[1] === k).map(a => rareOf(`${a[0]}-${1 + Math.floor(r() * 1e6)}`)).filter(x => x && x.need && !gone(x.id) && !up.some(q => q.split('-')[0] === x.id.split('-')[0]));
+      const fits = L => L.some(x => rareFits(s, x)), pool = r() < 0.5 && fits(set) ? set : made.length ? made : set; if (!pool.length) continue;
+      const g = rigStage(s), it = pickW(r, pool, pool.map(x => rareFits(s, x) ? 6 : x.need <= g + 1 ? 1 : 0.3)), near = names.filter(c => miles(here(s), c) <= R.RARE.near), b = [n, it.need, Math.round(at), it.id, pickW(r, near, near.map(c => CITY[c].size))]; s.shown = [...(s.shown || []), it.id].slice(-24); if (jobOf(s, b).exp > s.t) s.board.push(b);
     } }
 }
 function fillBoard(s, first) {
@@ -498,7 +510,7 @@ function settle(s, j) {
   keepGear(s, [j.gear]); const c = CUST[j.cust], I = j.insp, pay = Math.max(0, j.pay - I.lateCut - I.cut); const why = [[I.late ? -Math.min(3, I.late) : 0, I.late > 1 ? `${I.late} days late` : 'Late'], [-(j.dmg >= 25 ? 3 : j.dmg >= 10 ? 2 : j.dmg >= 6 - c.strict ? 1 : 0), 'Damage'], [j.mood >= 5 ? 0.5 : j.mood <= 1 ? -1 : j.mood === 2 ? -0.5 : 0, j.mood >= 5 ? 'Great mood' : 'Bad mood'], [/Harsh|Threat/.test(c.style) ? -0.6 : /Gener|Glow/.test(c.style) ? 0.6 : 0, /Harsh|Threat/.test(c.style) ? 'Tough reviewer' : 'Generous reviewer'], [j.star || 0, 'Something that happened on the job']].filter(w => w[0]); let st = 5 + why.reduce((a, w) => a + w[0], 0);
   st = clamp(Math.round(st), 1, 5); let tip = 0; if (st === 5 && j.mood >= 4 && c.haggle >= 0.3) tip = rnd5(j.pay * 0.06);
   const text = I.late ? 'Arrived late.' : j.dmg >= 10 ? 'It got banged up on the way.' : st === 5 ? any(() => roll(s), ['On time, careful, friendly.', 'Exactly what I hoped for.', 'Would book again tomorrow.', 'Handled it like it was theirs.']) : st === 4 ? any(() => roll(s), ['Good job overall.', 'Solid. Minor hiccup.', 'No real complaints.']) : any(() => roll(s), ['It was fine, I guess.', 'Not a smooth experience.', 'Expected better.']);
-  cash(s, pay + tip, 'DROP-3', `J${j.n} delivered${tip ? ` with a $${tip} tip` : ''}`); review(s, j, st, text, { done: true, final: pay, tipped: tip, late: I.late, lateCut: I.lateCut, claim: I.claim, cut: I.cut, how: Object.keys(I.tried || {}), why }); s.totals.jobs++; s.totals.earned += pay + tip; let first = false; if (j.rid) { s.found = s.found || {}; first = !s.found[j.rid]; if (first) { s.found[j.rid] = { t: Math.round(s.t), pay: pay + tip, stars: st, from: j.from, to: j.to }; log(s, 'RARE-3', `${j.item} added to your collection`); } } drop(s, j.n); takeBack(s); return { pay, tip, stars: st, text, first };
+  cash(s, pay + tip, 'DROP-3', `J${j.n} delivered${tip ? ` with a $${tip} tip` : ''}`); review(s, j, st, text, { done: true, final: pay, tipped: tip, late: I.late, lateCut: I.lateCut, claim: I.claim, cut: I.cut, how: Object.keys(I.tried || {}), why }); s.totals.jobs++; s.totals.earned += pay + tip; let first = false; if (j.rid) { s.found = s.found || {}; first = !s.found[j.rid]; if (first) { s.found[j.rid] = { name: j.item, tier: j.rare, t: Math.round(s.t), pay: pay + tip, stars: st, from: j.from, to: j.to }; log(s, 'RARE-3', `${j.item} added to your collection`); } } drop(s, j.n); takeBack(s); return { pay, tip, stars: st, text, first };
 }
 
 /* ---------- CLK and SLP: the only code that moves the clock ---------- */
@@ -764,5 +776,5 @@ function loan(s) { if (s.loan || s.cash >= R.MON.loanBelow) return; s.loan = R.M
 function payLoan(s) { if (s.cash < s.loan) return 'Not enough cash'; cash(s, -s.loan, 'MON-4', 'Loan repaid'); s.loan = 0; return ''; }
 function oddJob(s) { pass(s, R.MON.oddHours * 60, 'MON-5', 'Worked a day job'); s.energy = clamp(s.energy - 30, 1, 100); cash(s, R.MON.oddPay, 'MON-5', 'Day job'); }
 
-root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, RARE, rareLock, isAuto, unit, restPlan, motelCost, TWP, TWD, SHOP, shopNow, gearPrice, sparePrice, buySpare, fitted, ownGear, covered, myCost, filmed, TRAILERS, VEHICLES, kind, noun, tradeIn, rigLaw, lawful, lawNo, applyReg, cdlNo, getCdl, hoursLeft, permitOf, permitPlan, permitState, getPermit, waitPermit, oversize, unpermitted, statesOn, office, daylight, parkNight, bed, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, payDown, noteLeft, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
+root.G = { R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, RARE, KIND, rareOf, rareFits, rareLock, isAuto, unit, restPlan, motelCost, TWP, TWD, SHOP, shopNow, gearPrice, sparePrice, buySpare, fitted, ownGear, covered, myCost, filmed, TRAILERS, VEHICLES, kind, noun, tradeIn, rigLaw, lawful, lawNo, applyReg, cdlNo, getCdl, hoursLeft, permitOf, permitPlan, permitState, getPermit, waitPermit, oversize, unpermitted, statesOn, office, daylight, parkNight, bed, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, payDown, noteLeft, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
 })(typeof window !== 'undefined' ? window : globalThis);
