@@ -414,12 +414,13 @@ function nearest(s, j, sp, cx, cy, rot, tip) {
   for (const x of xs) for (const y of ys) { const d = (x - x0) ** 2 + (y - y0) ** 2; if (d < bd && !B.some(b => overlap({ x, y, l: o.l, w: o.w }, b))) { bd = d; best = { ...at, x, y }; } }
   return best || { ...at, x: x0, y: y0, tight: true };
 }
-function spot(s, j, only, quick) {
-  let best = null, bs = Infinity; const it = dims(j);
+// face = { rot, tip } looks only at that way of standing
+function spot(s, j, only, quick, face) {
+  let best = null, bs = Infinity; const it = dims(j), ways = i => turns(i).filter(o => !face || o.rot === face.rot && o.tip === face.tip);
   for (const S of spaces(s)) { if (only && S.id !== only) continue;
-    if (S.box) { for (const o of turns({ ...it, tip: false })) if (check(s, j, 'chest', 0, 0, o.rot, 0).ok) return { sp: 'chest', x: 0, y: 0, rot: o.rot, tip: 0 }; continue; }
+    if (S.box) { for (const o of ways({ ...it, tip: false })) if (check(s, j, 'chest', 0, 0, o.rot, 0).ok) return { sp: 'chest', x: 0, y: 0, rot: o.rot, tip: 0 }; continue; }
     const B = blocks(s, S.id, j.n);
-    for (const o of turns(it)) { if (whyNot(it, o, S)) continue; const xs = new Set([S.L - o.l, 0]), ys = new Set([0, S.W - o.w]); B.forEach(b => { xs.add(b.x - o.l); xs.add(b.x + b.l); ys.add(b.y + b.w); ys.add(b.y - o.w); });
+    for (const o of ways(it)) { if (whyNot(it, o, S)) continue; const xs = new Set([S.L - o.l, 0]), ys = new Set([0, S.W - o.w]); B.forEach(b => { xs.add(b.x - o.l); xs.add(b.x + b.l); ys.add(b.y + b.w); ys.add(b.y - o.w); });
       for (const x of [...xs].sort((a, b) => b - a)) for (const y of ys) { if (x < 0 && x !== S.L - o.l || y < 0) continue; const X = Math.max(0, x), p = { sp: S.id, x: X, y, rot: o.rot, tip: o.tip }; if (!check(s, j, S.id, X, y, o.rot, o.tip).ok) continue; if (quick || !B.length) return p;
         const m = shuffle(s, j, { ...p, l: o.l, w: o.w }), t = traps(s, j, p, o), v = m.min * 100 + m.cost * 50 + t.reduce((a, k) => a + (tier(s) && !soonerThan(s, k, j) ? 1 : 300), 0) - X / 10; if (v < bs) { bs = v; best = p; } } } }
   return best;

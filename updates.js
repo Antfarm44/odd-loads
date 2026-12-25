@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.9.8', when: 'December 25, 2026', items: ['When loading, tap Find a spot again to turn the item and find a spot that way. If it does not fit turned, it stays where it is'] },
   { v: '0.9.7', when: 'December 25, 2026', items: ['Filters now work on rare and ultra-rare listings too, including hiding jobs that do not fit your rig', 'With an open truck bed and a covered trailer, a listing that will not fit now gives the real reason'] },
   { v: '0.9.6', when: 'December 25, 2026', items: ['Nearly 300 new things to haul on the job board, about twice as many as before', 'Hundreds of new customer messages, and more ways to word a listing', 'The same item no longer crowds the board'] },
   { v: '0.9.5', when: 'December 25, 2026', items: ['Far more rare and ultra-rare listings, and new ones never stop coming. Many are mystery shipments that turn out different every time', 'Rare and ultra-rare listings pay more', 'Your collection keeps growing with everything you haul, newest first, along with what it all paid'] },

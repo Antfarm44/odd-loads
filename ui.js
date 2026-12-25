@@ -296,6 +296,8 @@ function orderInfo(j, P, c) {
   return { hot: [...m.items, ...t].map(k => k.n), html, btn: m.items.length ? `Move and load, ${mins(m.min)}` : 'Load here' };
 }
 /* ---------- pickup ---------- */
+// Puts the item where the game found room, and remembers it so Find a spot can tell if you moved it since
+const autoAt = (p, other) => { sheet.p = p || other; sheet.auto = p ? JSON.stringify(p) : ''; };
 const optBtn = (o, i, a, n) => `<button class="opt${i ? '' : ' go'}" data-a="${a}" data-i="${i}" data-n="${n || ''}">${esc(o.t)}<span>${esc(o.d || '')}</span></button>`;
 function pickSheet(S) {
   const j = G.find(s, S.n); if (!j) return ''; const tw = G.pickupTwist(j), head = `<h2>Pickup: ${esc(clean(j))}</h2>`;
@@ -532,9 +534,11 @@ const A = {
   measure: d => { const j = G.find(s, +d.n); G.measure(s, j); sheet.ok = j.wrong ? '' : 'The listing is right.'; drawSheet(); }, photo: d => { G.photo(s, G.find(s, +d.n)); drawSheet(); },
   ask: d => { const j = G.find(s, +d.n), r = G.ask(s, j, +d.v); if (r.ok) { sheet.msg = ''; sheet.ok = `They agreed to ${usd(r.amt)} more. Pay is now ${usd(j.pay)}.`; } else sheet.msg = `They refused ${usd(r.amt)}.`; drawSheet(); }, keep: d => { const j = G.find(s, +d.n); j.reported = 'kept'; j.mood = Math.min(6, j.mood + 1); G.log(s, 'WL-5', `J${j.n}: took it at the same price`); sheet.ok = 'They are grateful.'; drawSheet(); },
   walk: d => { const p = G.walk(s, G.find(s, +d.n)); closeSheet(); draw(); toast(`Walked away. Paid ${usd(p)} for the drive.`); },
-  toload: () => { const j = G.find(s, sheet.n); if (!G.spaces(s).length) return toast('Your truck needs a trailer first'); sheet.load = true; sheet.p = G.spot(s, j) || front(j, G.spaces(s)[0].id); drawSheet(); },
-  space: d => { { const j = G.find(s, sheet.n); sheet.p = G.spot(s, j, d.v) || front(j, d.v); } drawSheet(); }, turn: () => { pivot(1 - sheet.p.rot, sheet.p.tip); }, tip: () => { pivot(sheet.p.rot, 1 - sheet.p.tip); },
-  auto: () => { const j = G.find(s, sheet.n), p = G.spot(s, j, sheet.p.sp) || G.spot(s, j); if (p) sheet.p = p; else toast('There is no spot where it fits'); drawSheet(); },
+  toload: () => { const j = G.find(s, sheet.n); if (!G.spaces(s).length) return toast('Your truck needs a trailer first'); sheet.load = true; autoAt(G.spot(s, j), front(j, G.spaces(s)[0].id)); drawSheet(); },
+  space: d => { { const j = G.find(s, sheet.n); autoAt(G.spot(s, j, d.v), front(j, d.v)); } drawSheet(); }, turn: () => { pivot(1 - sheet.p.rot, sheet.p.tip); }, tip: () => { pivot(sheet.p.rot, 1 - sheet.p.tip); },
+  auto: () => { const j = G.find(s, sheet.n), P = sheet.p; // still where the game put it: turn it and look again, or leave it alone
+    if (sheet.auto === JSON.stringify(P)) { const p = G.spot(s, j, P.sp, false, { rot: 1 - P.rot, tip: P.tip }); if (p) { autoAt(p); drawSheet(); } return; }
+    const p = G.spot(s, j, P.sp) || G.spot(s, j); if (p) autoAt(p); else toast('There is no spot where it fits'); drawSheet(); },
   placeit: () => { const j = G.find(s, sheet.n), c = G.place(s, j, sheet.p); if (!c.ok) return toast(c.t); closeSheet(); ui.tab = 'trip'; draw(); fit(); toast(c.moved && c.moved.items.length ? `Loaded after ${mins(c.moved.min)} of moving things${c.moved.hurt ? `. The ${names2(c.moved.hurt)} took a small knock` : ''}` : `Loaded. Load meter reads ${Math.round(G.load(s).pct * 100)}%`); const k = s.jobs.find(x => G.canPick(s, x)); if (k) openSheet({ k: 'pick', n: k.n }); },
   cantask: d => openSheet({ k: 'cant', n: +d.n, from: { ...sheet } }), cant: d => { const j = G.find(s, +d.n), wr = j.wrong, p = G.cantFit(s, j); closeSheet(); draw(); toast(wr ? `The listing was wrong. You are paid ${usd(p)} for the drive.` : 'Left it behind. That one counts against you.'); },
   drop: d => openSheet({ k: 'drop', n: +d.n }), dtw: d => { const j = G.find(s, +d.n), o = G.TWD[j.tw].o[+d.i]; j.tdone = true; const msg = G.choose(s, o, j); draw(); openSheet({ k: 'drop', n: j.n, msg }); }, haggle: d => { const r = G.haggle(s, G.find(s, +d.n), d.v); sheet.msg = r.t; drawSheet(); },
