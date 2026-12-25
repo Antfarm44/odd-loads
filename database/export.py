@@ -1,4 +1,4 @@
-import sys,json; sys.path.insert(0,'/home/claude/ship')
+import sys,json; sys.path.insert(0,'.')
 from gen import *
 D=dict(items=[[i['name'],i['cat'],i['L'],i['W'],i['H'],i['wt'],i['val'],i['frag'],i['stack'],i['tip'],i['wx'],i['hand'],i['rar'],i['var'],NEED[i['name']],need_equipment(i,i['wt'])] for i in ITEMS],
  vehicles=[dict(name=v[0],stage=v[1],price=v[3],curb=v[4],gvwr=v[5],gcwr=v[6],tow=v[7],L=v[8],W=v[9],H=v[10],dW=v[11],dH=v[12],mpg=v[13],fuel=v[14],tank=v[15],hitch=v[16],rel=v[17],wear=v[18],week=WEEK[n],note=v[19]) for n,v in enumerate(V)],

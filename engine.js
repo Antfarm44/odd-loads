@@ -17,7 +17,7 @@ const R = {
   RARE: { 1: { name: 'Rare', sub: 'plus', x: 1.85, min: 550, gap: [30, 60], max: 3, minr: 4 }, 2: { name: 'Ultra-rare', sub: 'premium', x: 2.7, min: 1200, gap: [96, 168], max: 2, minr: 4.5 }, near: 600 },
   FIT: { openOverhang: 1.12, heightLimit: 162 },
   CAP: { driver: 200, hardStop: 1.2, bands: [[0.7, 1, 1], [0.9, 1.5, 1], [1, 2.5, 1.5], [Infinity, 5, 3]] }, // up to, wear x, breakdown x
-  JOB: { board: 700, mix: { 1: [62, 21, 11, 4, 2], 2: [40, 37, 15, 5, 3], 3: [24, 22, 38, 11, 5], 4: [13, 11, 20, 44, 12], 5: [9, 9, 14, 30, 38] }, cheap: [10000, 0.5], covered: 1.25, maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
+  JOB: { board: 700, same: 4, mix: { 1: [62, 21, 11, 4, 2], 2: [40, 37, 15, 5, 3], 3: [24, 22, 38, 11, 5], 4: [13, 11, 20, 44, 12], 5: [9, 9, 14, 30, 38] }, cheap: [10000, 0.5], covered: 1.25, maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
   WL: { drivePay: 0.75, minPay: 20, fairX: 1.25 },
   DMG: { bumpPerMile: 0.0012, frag: [0, 0.4, 0.7, 1, 1.6, 2.4], straps: 0.85, blankets: 0.75 },
   PACE: { gentle: { mph: 55, dmg: 0.6, mpg: 1.08 }, normal: { mph: 62, dmg: 1, mpg: 1 }, fast: { mph: 70, dmg: 1.7, mpg: 0.9 } },
@@ -50,6 +50,7 @@ const R = {
 function rng(seed) { let a = seed >>> 0; return function () { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const pickW = (r, list, w) => { let s = 0; for (const x of w) s += x; let k = r() * s; for (let i = 0; i < list.length; i++) { k -= w[i]; if (k < 0) return list[i]; } return list[list.length - 1]; };
 const any = (r, l) => l[Math.floor(r() * l.length)];
+const say = (r, L) => any(r, L).replace(/\{([^}]*)\}/g, (m, o) => any(r, o.split('|'))); // picks a line, then one of each {a|b|c} in it
 const uni = (r, a, b) => a + (b - a) * r();
 const rnd5 = x => Math.round(x / 5) * 5, money = x => x < 2000 ? rnd5(x) : Math.round(x / 25) * 25;
 const norm = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r());
@@ -114,15 +115,15 @@ function goesOn(it, r) { if (r.room < it.wt) return false; if (chestOK(it) && !r
 function smallest(it, from) { for (let n = from || 1; n <= 5; n++) for (const r of rigC[n]) if (goesOn(it, r)) return r; return null; }
 const CHEAP = rigC[2].filter(q => q.v.price < R.JOB.cheap[0] && (!q.t || q.t.price < 6000));
 const BYNEED = {}; for (const n in ITEM) (BYNEED[ITEM[n].need] = BYNEED[ITEM[n].need] || []).push(ITEM[n]);
-const MARKET = { 1: 0.6, 2: 1.75, 3: 2.6, 4: 3.4, 5: 9.5 }, BASE = { 1: 70, 2: 120, 3: 200, 4: 450, 5: 3000 }, PREF = { 1: 240, 2: 450, 3: 750, 4: 1000, 5: 850 };
+const MARKET = { 1: 0.65, 2: 1.75, 3: 2.6, 4: 3.4, 5: 10.2 }, BASE = { 1: 76, 2: 120, 3: 200, 4: 450, 5: 3000 }, PREF = { 1: 240, 2: 450, 3: 750, 4: 1000, 5: 850 };
 const cityW = names.map(n => CITY[n].size * region(n)[3]);
 function title(it, v, r, to, cond, local, urgent) {
   const low = it.name.toLowerCase(); let a = v + ' ' + low;
-  for (const h of ['full load of ', 'box of ', 'crate of ', 'pallet of ', 'set of ', 'two pallets of ', 'three pallets of ', 'four pallets of ', 'six pallets of ', 'eight pallets of ', 'case of ', 'cooler of ']) if (low.startsWith(h)) a = h + v + ' ' + low.slice(h.length);
+  for (const h of ['full load of ', 'box of ', 'crate of ', 'pallet of ', 'set of ', 'two pallets of ', 'three pallets of ', 'four pallets of ', 'six pallets of ', 'eight pallets of ', 'case of ', 'cooler of ', 'trunk of ', 'stack of ', 'board of ']) if (low.startsWith(h)) a = h + v + ' ' + low.slice(h.length);
   if (v.startsWith('with ')) a = low + ' ' + v;
-  a = a.replace(' ac unit', ' AC unit').replace('mri ', 'MRI ').replace('x-ray', 'X-ray').replace('cnc', 'CNC').replace('screen tv', 'screen TV').replace(' utv', ' UTV').replace(/\batv\b/, 'ATV').replace('persian', 'Persian').replace('t-shirts', 'T-shirts').replace('christmas', 'Christmas');
+  a = a.replace(' ac unit', ' AC unit').replace('mri ', 'MRI ').replace('x-ray', 'X-ray').replace('cnc', 'CNC').replace('screen tv', 'screen TV').replace(' utv', ' UTV').replace(/\batv\b/, 'ATV').replace('persian', 'Persian').replace('t-shirts', 'T-shirts').replace('christmas', 'Christmas').replace(/\bdj\b/, 'DJ').replace('3d printer', '3D printer');
   const A = a[0].toUpperCase() + a.slice(1), k = r();
-  let t = k < 0.45 ? A : k < 0.65 ? `Need ${a} moved` : k < 0.85 && !local ? `${A} to ${to.slice(0, -4)}` : cond ? `${A}, ${cond}` : A;
+  let t = k < 0.36 ? A : k < 0.48 ? `Need ${a} moved` : k < 0.54 ? `${A}, ready to go` : k < 0.59 ? `Ride wanted: ${a}` : k < 0.64 ? `Hauler needed: ${a}` : k < 0.8 && !local ? `${A} to ${to.slice(0, -4)}` : k < 0.85 && !local ? `${A}, headed for ${to.slice(0, -4)}` : cond ? `${A}, ${cond}` : A;
   return urgent ? 'URGENT: ' + t : t;
 }
 // Some customers only book drivers with enough finished deliveries. Better-paid jobs ask more often, and for more
@@ -144,8 +145,8 @@ const madeC = new Map();
 function rareOf(id) {
   if (RARE[id]) return RARE[id]; if (madeC.has(id)) return madeC.get(id); const [k, num] = String(id).split('-'), K = KIND[k]; if (!K || !num) return null;
   const [, tier, cat, L, W, H, wt, val, frag, tip, wx, hand, names, texts] = K, r = rng(num * 7919 + 17); r();
-  const u = r(), size = ([a, b]) => Math.round(a + (b - a) * clamp(u + uni(r, -0.25, 0.25), 0, 1)), say = L => any(r, L).replace(/\{([^}]*)\}/g, (m, o) => any(r, o.split('|')));
-  const x = rareItem([id, tier, say(names), cat, size(L), size(W), size(H), rnd5(size(wt)), Math.round(size(val) / 500) * 500, frag, tip, wx, hand, say(texts)]); if (madeC.size > 500) madeC.clear(); madeC.set(id, x); return x;
+  const u = r(), size = ([a, b]) => Math.round(a + (b - a) * clamp(u + uni(r, -0.25, 0.25), 0, 1));
+  const x = rareItem([id, tier, say(r, names), cat, size(L), size(W), size(H), rnd5(size(wt)), Math.round(size(val) / 500) * 500, frag, tip, wx, hand, say(r, texts)]); if (madeC.size > 500) madeC.clear(); madeC.set(id, x); return x;
 }
 function gearFor(wt, L, hand) { if (hand === 'R') return wt > 15000 ? 'Drives itself on' : wt > 1500 ? 'Electric winch' : 'Loading ramps'; return wt <= 75 ? 'Your own two hands' : wt <= 300 ? 'Hand dolly' : wt <= 700 && L <= 130 ? 'Appliance dolly' : wt <= 5000 ? 'Warehouse forklift' : wt <= 15000 ? 'Heavy forklift' : wt <= 20000 && L <= 300 ? 'Boom truck with operator' : 'Mobile crane with crew'; }
 (root.RARE || []).forEach(a => RARE[a[0]] = rareItem(a));
@@ -187,7 +188,7 @@ function makeJob(n, seed, need, t, rid, at0) {
   if (tw === 'Bigger than listed') { const k = uni(r, 1.1, 1.25); wrong = true; real.H = Math.round(it.H * k); if (!'PD'.includes(it.hand)) { real.L = Math.round(it.L * k); real.W = Math.round(it.W * (1 + (k - 1) * 0.6)); } }
   if (tw === 'Heavier than listed') { wrong = true; real.wt = rnd5(it.wt * uni(r, 1.15, 1.35)); }
   const exp = sp ? uni(r, 40, 80) : urg === 3 ? any(r, [3, 4, 6, 8]) : any(r, [4, 6, 8, 12, 18, 24, 36, 48, 72]);
-  let desc = sp ? sp.text : any(r, D.reason[it.cat]); if (!sp && r() < 0.6) desc += ' ' + any(r, D.reason.Any); if (!sp && it.wx === 'E' && r() < 0.5) desc += any(r, [' Must stay dry.', ' Enclosed only, please.', ' No open trailers.']);
+  let desc = sp ? sp.text : say(r, D.reason[it.cat]); if (!sp && r() < 0.6) desc += ' ' + say(r, D.reason.Any); if (!sp && it.wx === 'E' && r() < 0.5) desc += any(r, [' Must stay dry.', ' Enclosed only, please.', ' No open trailers.']);
   const hist = Math.floor(uni(r, 0, 14)), wrongRate = { Scammer: 0.3, 'Chaos agent': 0.35, Reseller: 0.2 }[cu[0]] || (wrong ? 0.18 : 0.05);
   let bad = 0; for (let k = 0; k < hist; k++) if (r() < wrongRate) bad++;
   const cd = sp || cond.startsWith('Unknown') || goods ? '' : cond.split(',')[0].toLowerCase();
@@ -223,8 +224,12 @@ function fillRare(s) {
     } }
 }
 function fillBoard(s, first) {
-  const keep = s.board.filter(b => jobOf(s, b).exp > s.t), gone = s.board.length - keep.length; s.board = keep; let k = 0;
-  while (s.board.length < R.JOB.board) { const n = s.nextJob++, r = rng(s.seed + n * 31), need = pickW(r, [1, 2, 3, 4, 5], R.JOB.mix[rigStage(s)]), at = Math.round(first ? s.t - uni(r, 0, 2.5) * 60 : s.t); const b = [n, need, at]; const j = jobOf(s, b); if (j && j.exp > s.t) { s.board.push(b); k++; } }
+  s.board = s.board.filter(b => { const j = jobOf(s, b); return j && j.exp > s.t; }); if (s.board.length >= R.JOB.board) return fillRare(s);
+  // the same item is held to a few listings across the country and one in each city, so the board stays varied. Sizes with fewer kinds of item allow more
+  const mix = R.JOB.mix[rigStage(s)], cap = n => Math.max(R.JOB.same, Math.ceil(R.JOB.board * mix[n - 1] / 100 / BYNEED[n].length * 1.8)), caps = [0, 1, 2, 3, 4, 5].map(n => n && cap(n));
+  const many = {}, spot = {}; for (const b of s.board) { const j = jobOf(s, b); many[j.item] = (many[j.item] || 0) + 1; spot[j.item + j.from] = 1; }
+  let skip = 0, held = 0; while (s.board.length < R.JOB.board) { const n = s.nextJob++, r = rng(s.seed + n * 31), roll5 = pickW(r, [1, 2, 3, 4, 5], mix), need = held || roll5, at = Math.round(first ? s.t - uni(r, 0, 2.5) * 60 : s.t), b = [n, need, at], j = jobOf(s, b); if (!j || j.exp <= s.t) continue;
+    if (skip < 5 && (many[j.item] >= caps[need] || spot[j.item + j.from])) { skip++; held = need; continue; } skip = held = 0; s.board.push(b); many[j.item] = (many[j.item] || 0) + 1; spot[j.item + j.from] = 1; }
   fillRare(s);
 }
 // A bigger rig makes room on the board for bigger work straight away
@@ -526,7 +531,7 @@ function joinSub(s, t) {
 }
 const quitSub = s => { if (s.sub) { s.sub.end = true; delete s.sub.next; } };
 // brings careers from older versions up to date
-function modern(s) { if (s.ups.pro) { delete s.ups.pro; s.sub = { tier: 'premium', due: (Math.floor(s.t / 10080) + 1) * 10080, end: true }; log(s, 'MON-2', 'The Board Pro became Odd Loads Premium until your paid week ends'); } if (s.reg === undefined) { s.reg = rigLaw(veh(s), trl(s)) > 0; s.cdl = false; s.drove = 0; if (s.reg) log(s, 'LAW-1', 'Your rig needs federal registration now. Yours was filed for you, free'); } return s; }
+function modern(s) { s.board = s.board.filter(b => jobOf(s, b)); /* listings are rebuilt from the item list, which can change between versions */ if (s.ups.pro) { delete s.ups.pro; s.sub = { tier: 'premium', due: (Math.floor(s.t / 10080) + 1) * 10080, end: true }; log(s, 'MON-2', 'The Board Pro became Odd Loads Premium until your paid week ends'); } if (s.reg === undefined) { s.reg = rigLaw(veh(s), trl(s)) > 0; s.cdl = false; s.drove = 0; if (s.reg) log(s, 'LAW-1', 'Your rig needs federal registration now. Yours was filed for you, free'); } return s; }
 function tickWorld(s, a) { if (s.regDue && s.t >= s.regDue) { delete s.regDue; s.reg = true; log(s, 'LAW-1', 'Your federal registration came through'); } if (Math.floor(a / 60) !== Math.floor(s.t / 60)) fillBoard(s); while (Math.floor(s.t / 10080) > s.week) { s.week++; cash(s, -veh(s).week, 'MON-1', 'Weekly insurance and parking'); } while (s.note && s.t >= s.note.due) noteWeek(s); takeBack(s); while (s.sub && s.t >= s.sub.due) { const u = s.sub; if (u.next) { u.tier = u.next; delete u.next; } const c = R.SUBS[u.tier]; if (u.end || s.cash < c.week) { log(s, 'MON-2', u.end ? `${c.name} ended` : `${c.name} canceled: not enough cash`); delete s.sub; } else { u.due += 10080; cash(s, -c.week, 'MON-2', `${c.name}, weekly`); } } while (s.club && s.t >= s.club.due) { const c = R.CLUB[s.club.tier]; if (s.club.end || s.cash < c.week) { log(s, 'CLUB-1', s.club.end ? `${c.name} ended` : 'Road Club canceled: not enough cash'); delete s.club; } else { s.club.due += 10080; s.club.paid = (s.club.paid || 0) + c.week; cash(s, -c.week, 'CLUB-1', `${c.name}, weekly`); } } }
 // How well you sleep in what you drive
 const isAuto = s => veh(s).fuel === 'Electric', bed = s => ({ ...R.SLP.van, to: R.SLP.van.to + (s.ups.bed ? R.GEAR.bed : 0), ...(/Sleeper|Heavy-haul|Electric/.test(s.veh) ? R.SLP.beds.sleeper : /Day cab/.test(s.veh) ? R.SLP.beds.day : {}) });

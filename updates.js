@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.9.6', when: 'December 25, 2026', items: ['Nearly 300 new things to haul on the job board, about twice as many as before', 'Hundreds of new customer messages, and more ways to word a listing', 'The same item no longer crowds the board'] },
   { v: '0.9.5', when: 'December 25, 2026', items: ['Far more rare and ultra-rare listings, and new ones never stop coming. Many are mystery shipments that turn out different every time', 'Rare and ultra-rare listings pay more', 'Your collection keeps growing with everything you haul, newest first, along with what it all paid'] },
   { v: '0.9.4', when: 'December 25, 2026', items: ['Pay any amount toward your vehicle loan. Open Manage next to the loan in My Rig, type an amount, and see how much sooner it ends'] },
   { v: '0.9.3', when: 'December 25, 2026', items: ['With a cargo camera, you can now show the footage when a customer claims damage. It takes the place of the pickup photo', 'If a delivery is late and the customer also claims damage, the drop-off screen now says which choices are about the damage'] },

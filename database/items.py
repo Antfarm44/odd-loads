@@ -346,9 +346,11 @@ REASON={
 "Any":["Please text, I never answer calls.","Cash is waiting.","First-time shipper, be gentle.","Someone else backed out last minute.","I've had bad luck with movers.","Flexible on times, not on damage.","My cousin will be there to help load. Probably.","Driveway is steep.","Ground floor on both ends.","Gate code sent after booking.","Dog is friendly.","Bring an extra set of hands."],
 }
 COND={"New":(1.0,1),"Like new":(.95,3),"Good, minor scuffs":(.8,6),"Fair, visible wear":(.6,4),"Rough, already damaged":(.35,2),"Freshly restored":(1.4,1),"Unknown, still in storage":(.7,1)}
+from more import MORE,MORE_REASON
+for k in MORE_REASON: REASON[k]=REASON[k]+MORE_REASON[k]
 def load():
     out=[]
-    for c,t in RAW.items():
+    for c,t in [*RAW.items(),*MORE.items()]:
         for l in t.strip().split("\n"):
             p=l.split("|"); assert len(p)==13,(l,len(p))
             out.append(dict(name=p[0],cat=c,L=float(p[1]),W=float(p[2]),H=float(p[3]),wt=float(p[4]),val=float(p[5]),frag=int(p[6]),stack=p[7],tip=p[8],wx=p[9],hand=p[10],rar=int(p[11]),var=[v.strip() for v in p[12].split(",")]))
