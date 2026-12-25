@@ -16,6 +16,7 @@ V=[
 ("Day cab tractor",4,"CDL",62000,16000,52000,80000,64000,0,0,0,0,0,7.2,"Diesel",120,"Fifth wheel","Fair",.27,"No bed, so you pay for motels"),
 ("Sleeper tractor",4,"CDL",118000,19000,52000,80000,61000,0,0,0,0,0,7.4,"Diesel",240,"Fifth wheel","Good",.24,"Sleep in the cab for free"),
 ("Heavy-haul tractor",5,"CDL",215000,23000,66000,160000,137000,0,0,0,0,0,5.6,"Diesel",250,"Fifth wheel","Great",.42,"Overweight loads need permits"),
+("Electric self-driving semi",4,"CDL",300000,23000,52000,82000,59000,0,0,0,0,0,.68,"Electric",900,"Fifth wheel","Excellent",.12,"Drives itself, charges itself, and rarely breaks down"), # mpg is miles per kWh, tank is kWh
 ]
 # name,stage,price,empty,GVWR,type,L,W,H,doorW,doorH,deckH,hitch,share,mpg factor,note
 T=[

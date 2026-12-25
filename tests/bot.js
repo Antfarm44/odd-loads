@@ -13,16 +13,17 @@ function bestJob(s, from, near, toward) {
 function decide(s) {
   const V = G.veh(s);
   if (s.ev) { const E = G.EV[s.ev.id]; return { do: 'event', i: safest(s, G.evOpts(s)), why: `Road event: ${E.name}. Taking the safest option.` }; }
-  if (s.fuel < V.tank * (s.trip ? 0.3 : 0.55) && s.cash > 20) return { do: 'fuel', why: 'Topping up before the tank gets low.' };
+  if (s.fuel < V.tank * (s.trip ? (G.isAuto(s) ? 0 : 0.3) : 0.55) && s.cash > 20) return { do: 'fuel', why: 'Topping up before the tank gets low.' };
   if (s.trip && !G.daylight(s) && G.oversize(s).length) return { do: 'park', why: 'Oversize loads only move in daylight.' };
   if (!s.reg && !s.regDue && s.cash > 900) return { do: 'reg', why: 'Getting registered for bigger rigs.' };
-  const hl = G.hoursLeft(s); if (s.trip && hl !== null && hl < 0.2) return { do: 'sleep', kind: 'van', why: 'Out of legal hours.' };
-  if (s.trip) return s.energy < 38 ? { do: 'sleep', kind: 'van', why: 'Energy is low, so it is time to sleep.' } : { do: 'go', why: `Driving to ${s.trip.to}.` };
+  const hl = G.hoursLeft(s); const how = s.rests || 'best', bedFor = () => how === 'motel' || how === 'best' && s.cash > 500 ? 'motel' : how === 'nap' ? 'nap' : how === 'mix' && !s.naps ? 'nap' : 'van';
+  if (s.trip && hl !== null && hl < 0.2) return { do: 'sleep', kind: how === 'nap' ? 'van' : bedFor(), full: true, why: 'Out of legal hours.' };
+  if (s.trip) return s.energy < 37 ? { do: 'sleep', kind: bedFor(), full: hl !== null && hl < 5, why: 'Energy is low, so it is time to sleep.' } : { do: 'go', why: `Driving to ${s.trip.to}.` };
   for (const j of s.jobs) { const st = G.permitState(s, j); if (st === 'missing' || st === 'wrong') return { do: 'permit', n: j.n, why: 'Applying for permits.' }; }
   const dl = G.nextDrop(s); if (dl) return { do: 'deliver', n: dl.n, why: `Dropping off the ${dl.item.toLowerCase()}.` };
   const pu = s.jobs.find(j => G.canPick(s, j)); if (pu) return { do: 'pickup', n: pu.n, why: `Picking up the ${pu.item.toLowerCase()}.` };
   if (s.cash < 60) return s.loan ? { do: 'odd', why: 'Out of money. Working a day job.' } : { do: 'loan', why: 'Nearly broke, so testing the loan.' };
-  if (s.energy < 45) return { do: 'sleep', kind: s.cash > 500 ? 'motel' : 'van', why: 'Resting before the next job.' };
+  if (s.energy < 45) return { do: 'sleep', kind: bedFor(), full: hl !== null && hl < 5, why: 'Resting before the next job.' };
   if (s.loan && s.cash > s.loan + 700) return { do: 'payloan', why: 'Paying back the loan.' };
   if (s.cond < 60 && s.cash > 600) return { do: 'repair', why: 'The van needs work.' };
   if (!s.jobs.length) { if (!s.ups.blankets && s.cash > 900) return { do: 'buy', id: 'blankets', why: 'Buying blankets to protect cargo.' }; if (!s.ups.straps && s.cash > 1400) return { do: 'buy', id: 'straps', why: 'Buying more straps.' }; if (!s.ups.chest && !s.nochest && s.cash > 2600 && G.vehSpace(V) && !G.vehSpace(V).open) return { do: 'buy', id: 'chest', why: 'Testing the freezer chest.' }; if (!s.trailer && s.cash > 5200 && !G.pullNo(s, V, G.D.trailers[1])) return { do: 'trailer', id: '5x8 enclosed trailer', why: 'Adding a trailer.' }; }

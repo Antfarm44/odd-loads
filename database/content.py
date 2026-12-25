@@ -124,7 +124,7 @@ NEG=[
 ("Open an app dispute","Rating 3.5 or higher","The app decides in 2-5 days","Mood drops to 0","Evidence and your rating decide it"),
 ]
 # weekly insurance and parking, by vehicle order
-WEEK=[85,95,110,120,140,165,160,220,310,300,380,480,540,720,780,1250]
+WEEK=[85,95,110,120,140,165,160,220,310,300,380,480,540,720,780,1250,1100]
 CLOCK=[
 ("One clock for everything","The speed button changes the clock. The truck, fuel, tiredness, deadlines, expiring jobs, permits and cargo temperature all follow it"),
 ("Why it matters","If only the truck sped up, players could race across the country while deadlines stood still"),

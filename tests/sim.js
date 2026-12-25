@@ -9,7 +9,7 @@ function run(seed,jobs,city){return cont(G.start('T',city||G.names[seed*7%G.name
 function cont(s,jobs){let n=0;const seed=s.seed;
  while(s.totals.jobs<jobs&&n++<4e5){const b=Bot.broken(s);if(b.length)throw Error(seed+' '+b.join());const a=Bot.decide(s);
   if(a.do=='event'){st.ev[s.ev.id]=(st.ev[s.ev.id]||0)+1;G.choose(s,G.evOpts(s)[a.i])}
-  else if(a.do=='fuel'){if(G.refuel(s)<.05&&s.trip)G.step(s,5)}else if(a.do=='go')G.step(s,3);else if(a.do=='sleep'){G.sleep(s,a.kind);st.sleep++}
+  else if(a.do=='fuel'){if(G.refuel(s)<.05&&s.trip)G.step(s,5)}else if(a.do=='go')G.step(s,3);else if(a.do=='sleep'){G.sleep(s,a.kind,a.full);st.sleep++}
   else if(a.do=='deliver')doDrop(s,s.jobs.find(j=>j.n==a.n));else if(a.do=='pickup')doPickup(s,s.jobs.find(j=>j.n==a.n));
   else if(a.do=='park')G.parkNight(s);else if(a.do=='reg'){const e=G.applyReg(s);if(e)throw Error(e)}else if(a.do=='permit'){const j=G.find(s,a.n);if(G.getPermit(s,j)){if(!j.at)G.cancel(s,j.n);else{s.cash+=5000;st.broke=(st.broke||0)+1}}st.permits=(st.permits||0)+1}else if(a.do=='permitwait')G.waitPermit(s,G.find(s,a.n));
   else if(a.do=='loan'){G.loan(s);st.loan++}else if(a.do=='payloan')G.payLoan(s);else if(a.do=='odd'){G.oddJob(s);st.odd++}else if(a.do=='repair')G.repair(s);
