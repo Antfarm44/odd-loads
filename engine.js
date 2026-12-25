@@ -15,6 +15,8 @@ const R = {
   AUTO: { drain: 0.5, hours: 0.5, doze: 0.3, fix: 0.45, stop: 0.15, charge: [30, 40], kwh: 0.055, rescue: [60, 250] },
   // Rare and ultra-rare listings: pay compared with an ordinary job, least pay, hours between new ones, how many can be up at once, rating needed
   RARE: { 1: { name: 'Rare', sub: 'plus', x: 1.85, min: 550, gap: [18, 40], max: 5, minr: 4 }, 2: { name: 'Ultra-rare', sub: 'premium', x: 2.7, min: 1200, gap: [66, 126], max: 3, minr: 4.5 }, near: 600 },
+  // Listings that only go to veterans: chance, then finished deliveries wanted (the lower ones come up more). top = everyday jobs paying this much or more
+  VET: { 1: [0.35, [25, 50, 75, 100, 150]], 2: [0.5, [75, 100, 150, 250, 400]], pay: 8000, top: [0.18, [100, 150, 200, 300]] },
   FIT: { openOverhang: 1.12, heightLimit: 162 },
   CAP: { driver: 200, hardStop: 1.2, bands: [[0.7, 1, 1], [0.9, 1.5, 1], [1, 2.5, 1.5], [Infinity, 5, 3]] }, // up to, wear x, breakdown x
   JOB: { board: 700, same: 4, made: 0.6, mix: { 1: [62, 21, 11, 4, 2], 2: [40, 37, 15, 5, 3], 3: [24, 22, 38, 11, 5], 4: [13, 11, 20, 44, 12], 5: [9, 9, 14, 30, 38] }, cheap: [10000, 0.5], covered: 1.25, maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
@@ -136,7 +138,7 @@ function title(it, v, r, to, cond, local, urgent) {
   return urgent ? 'URGENT: ' + t : t;
 }
 // Some customers only book drivers with enough finished deliveries. Better-paid jobs ask more often, and for more
-function minDone(n, seed, pay) { const r = rng(seed * 7 + n * 977 + 13); if (r() > (pay < 400 ? 0.06 : pay < 1000 ? 0.18 : 0.3)) return 0; const L = pay < 400 ? [3, 5] : pay < 1000 ? [5, 10, 15] : pay < 3000 ? [10, 25, 40] : [25, 50, 100]; return L[Math.floor(r() * L.length)]; }
+function minDone(n, seed, pay, tier) { const r = rng(seed * 7 + n * 977 + 13), V = tier ? R.VET[tier] : pay >= R.VET.pay ? R.VET.top : null; if (V && r() < V[0]) return V[1][Math.floor(Math.pow(r(), 1.4) * V[1].length)]; if (tier) return 0; if (r() > (pay < 400 ? 0.06 : pay < 1000 ? 0.18 : 0.3)) return 0; const L = pay < 400 ? [3, 5] : pay < 1000 ? [5, 10, 15] : pay < 3000 ? [10, 25, 40] : [25, 50, 100]; return L[Math.floor(r() * L.length)]; }
 /* ---------- PMT: oversize loads. Offices, waits and fees by state ---------- */
 const hopC = {}; // states crossed between two neighboring cities, through states with no city stop if needed
 function hop(a, b) { if (a === b) return [a]; const k = a + b; if (hopC[k]) return hopC[k]; const p = { [a]: null }, q = [a]; while (q.length) { const u = q.shift(); if (u === b) break; for (const v of D.adj[u]) if (p[v] === undefined) { p[v] = u; q.push(v); } } const o = [b]; while (p[o[0]]) o.unshift(p[o[0]]); return hopC[k] = o; }
@@ -206,7 +208,7 @@ function makeJob(n, seed, need, t, rid, at0) {
   let bad = 0; for (let k = 0; k < hist; k++) if (r() < wrongRate) bad++;
   const cd = sp || cond.startsWith('Unknown') || goods ? '' : cond.split(',')[0].toLowerCase();
   return { n, need, ...(sp ? { rare: sp.tier, rid } : {}), title: sp ? it.name : title(it, any(r, it.vars), r, to, cd, local, urg === 3), desc, item: it.item || it.name, ...(it.low ? { low: it.low, key: it.key } : {}), cat: it.cat, L: it.L, W: it.W, H: it.H, wt: it.wt, tip: it.tip, wx: it.wx, frag: it.frag, cond, val,
-    from: fr, to, mi, gear: it.gear, gearCost: gear, payer, yours, pay, days, exp: t + exp * 60, minr: sp ? X.minr : val < 6000 && it.frag < 5 && it.rar < 3 ? 0 : val < 20000 || need === 1 ? 3.5 : val < 80000 ? 4.2 : 4.6, minj: sp ? 0 : minDone(n, seed, pay),
+    from: fr, to, mi, gear: it.gear, gearCost: gear, payer, yours, pay, days, exp: t + exp * 60, minr: sp ? X.minr : val < 6000 && it.frag < 5 && it.rar < 3 ? 0 : val < 20000 || need === 1 ? 3.5 : val < 80000 ? 4.2 : 4.6, minj: minDone(n, seed, pay, sp ? sp.tier : 0),
     who, cust: cu[0], hist, bad, tw, real, wrong, prior: cu[8] };
 }
 const CUST = {}; D.cust.forEach(c => CUST[c[0]] = { name: c[0], strict: c[2], honest: c[3], patience: c[4], haggle: c[5] / 100, style: c[7] });
