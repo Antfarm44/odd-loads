@@ -46,7 +46,7 @@ function atPickup(s, j) {
 }
 function atDrop(s, j) {
   const tw = G.dropTwist(j); if (tw) return { do: 'twist', i: safest(s, tw.o), why: j.tw + '.' }; if (!j.out && G.shuffle(s, j).items.length) return { do: 'unload', why: 'Moving what is in the way.' }; if (!j.insp) return { do: 'inspect', why: 'The customer is looking it over.' };
-  if (j.insp.cut && !j.insp.done) { if (j.photo && !(j.insp.tried || {}).photo && j.insp.kind !== 'real') return { do: 'haggle', how: 'photo', why: 'Showing the pickup photo.' }; if (!(j.insp.tried || {}).split) return { do: 'haggle', how: 'split', why: 'Offering to split the difference.' }; }
+  if (j.insp.cut && !j.insp.done) { if (G.filmed(s, j) && !(j.insp.tried || {}).film && j.insp.kind !== 'real') return { do: 'haggle', how: 'film', why: 'Showing the camera footage.' }; if (j.photo && !(j.insp.tried || {}).photo && j.insp.kind !== 'real') return { do: 'haggle', how: 'photo', why: 'Showing the pickup photo.' }; if (!(j.insp.tried || {}).split) return { do: 'haggle', how: 'split', why: 'Offering to split the difference.' }; }
   return { do: 'settle', why: 'Getting paid.' };
 }
 // rules that must always hold

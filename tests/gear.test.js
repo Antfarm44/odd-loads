@@ -15,8 +15,9 @@ const S=(...g)=>{const s=G.start('T','Kansas City, MO',7);s.cash=5e4;g.forEach(k
 // driving
 {const run=(...g)=>{const s=S(...g);G.drive(s,'Denver, CO');for(let i=0;i<200;i++){G.step(s,1);s.ev=null}return{e:100-s.energy,f:22-s.fuel,c:82-s.cond,mpg:G.mpg(s)}},a=run(),b=run('seat','tires','care');near(b.e/a.e,.88);near(a.f/b.f,1.06);near(b.c/a.c,.85)}
 {const s=S('gps'),t=S();for(const k of ['jam','closed'])near(G.EV[k].rate(s),G.EV[k].rate(t)/2);A.equal(G.bed(S('bed')).to,75);const q=S('bed');q.veh='Sleeper tractor';A.equal(G.bed(q).to,90)}
-// invented damage claims stop
-{let f=0,n=0;for(let i=1;i<400;i++)for(const g of [[],['cam']]){const s=S(...g);s.r=i*7919;const j={n:1,cust:Object.keys(G.CUST).find(k=>G.CUST[k].honest===1),due:1e9,pay:500,dmg:0,mood:3};if(G.inspect(s,j).kind==='false')g.length?f++:n++}A.equal(f,0);A(n>100)}
+// the camera settles old and made-up damage, never real damage or the late fee
+{const seen={};for(let i=1;i<400;i++){const s=S('cam');s.r=i*7919;const j={n:1,cust:Object.keys(G.CUST).find(k=>G.CUST[k].honest===1),due:s.t-100,pay:500,dmg:i%3?0:20,pre:i%3===1?20:0,mood:3},I=G.inspect(s,j);if(!I.cut)continue;const late=I.lateCut;A(late>0);A(G.filmed(s,j));G.haggle(s,j,'film');seen[I.kind]=(seen[I.kind]||0)+1;A.equal(I.lateCut,late);if(I.kind==='real'){A(I.cut>0);A.equal(j.mood,2)}else{A.equal(I.cut,0);A.equal(j.mood,I.kind==='old'?4:3)}}A(seen.real&&seen.old&&seen.false,JSON.stringify(seen))}
+A.equal(G.filmed(S('cam'),{film:false}),false,'loaded before the camera');A.equal(G.filmed(S(),{}),false);
 // fitted upgrades stay behind and count toward the trade-in; the rest moves over
 {const s=S();const t0=G.tradeIn(s);G.buy(s,'tires');G.buy(s,'bags');G.buy(s,'seat');A.equal(G.tradeIn(s),t0+880);s.reg=true;A.equal(G.buyVehicle(s,'High-roof cargo van',0),'');A(!s.ups.tires&&!s.ups.bags&&s.ups.seat);A(G.gearPrice(s,G.SHOP.find(i=>i.id==='tires'))>800)}
 {const s=S();s.veh='Electric self-driving semi';A(!G.shopNow(s).some(i=>i.id==='can'));A.match(G.buy(s,'can'),/no use/)}
