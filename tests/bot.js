@@ -7,7 +7,7 @@ function bestJob(s, from, near, toward) {
   let b = null, bs = -1e9; const R = G.R;
   for (const e of s.board) { const j = G.jobOf(s, e), dead = G.miles(from, j.from); if (dead > near || G.locked(s, j) || !G.fitsRig(s, j).ok) continue;
     if (toward && G.miles(toward, j.to) > 160) continue; const all = dead + j.mi, hrs = all / 62, need = hrs + 10 * Math.floor(hrs / 9) + 6; const pp = G.permitPlan(s, j); if (need + (pp ? pp.wait * 24 + hrs * 0.7 : 0) > j.days * 24) continue;
-    if (j.yours + (pp ? pp.cost : 0) > s.cash - 120) continue; const net = j.pay - j.yours - (pp ? pp.cost : 0) - all * (0.12 + G.fuelPrice(s.city, G.veh(s).fuel, s.t) / (G.mpg(s) * 0.9)), v = net / (hrs * 1.7 + 2 + (pp ? Math.max(0, pp.wait * 24 - dead / 62 * 1.7) + hrs * 0.7 : 0)); if (net > 40 && v > bs) { bs = v; b = j; } }
+    if (G.myCost(s, j) + (pp ? pp.cost : 0) > s.cash - 120) continue; const net = j.pay - G.myCost(s, j) - (pp ? pp.cost : 0) - all * (0.12 + G.fuelPrice(s.city, G.veh(s).fuel, s.t) / (G.mpg(s) * 0.9)), v = net / (hrs * 1.7 + 2 + (pp ? Math.max(0, pp.wait * 24 - dead / 62 * 1.7) + hrs * 0.7 : 0)); if (net > 40 && v > bs) { bs = v; b = j; } }
   return b;
 }
 function decide(s) {
@@ -41,8 +41,8 @@ function atPickup(s, j) {
   if (!j.measured) return { do: 'measure', why: 'Measuring, in case the listing is wrong.' };
   if (!j.photo) return { do: 'photo', why: 'Taking a photo as proof of condition.' };
   if (j.wrong && !j.reported) { const x = j.asked ? null : 1; return x ? { do: 'ask', x, why: 'The listing was wrong. Asking for the fair price.' } : G.spot(s, j) ? { do: 'keep', why: 'They refused, but it still fits.' } : { do: 'walk', why: 'They refused and it does not fit. Walking away.' }; }
-  if (j.yours > s.cash - 0 && j.yours && !j.geared) return { do: 'cant', why: 'Cannot pay for the equipment.' };
-  const p = G.spot(s, j); if (p) { const o = G.turns(G.dims(j)).find(k => k.rot === p.rot && k.tip === p.tip); if (G.shuffle(s, j, { ...p, l: o.l, w: o.w }).cost + (j.geared ? 0 : j.yours) > s.cash) return { do: 'cant', why: 'Cannot pay for the equipment.' }; } return p ? { do: 'load', p, why: 'Finding a spot on the floor.' } : { do: 'cant', why: 'It does not fit.' };
+  if (G.myCost(s, j) > s.cash && !j.geared) return { do: 'cant', why: 'Cannot pay for the equipment.' };
+  const p = G.spot(s, j); if (p) { const o = G.turns(G.dims(j)).find(k => k.rot === p.rot && k.tip === p.tip); if (G.shuffle(s, j, { ...p, l: o.l, w: o.w }).cost + (j.geared ? 0 : G.myCost(s, j)) > s.cash) return { do: 'cant', why: 'Cannot pay for the equipment.' }; } return p ? { do: 'load', p, why: 'Finding a spot on the floor.' } : { do: 'cant', why: 'It does not fit.' };
 }
 function atDrop(s, j) {
   const tw = G.dropTwist(j); if (tw) return { do: 'twist', i: safest(s, tw.o), why: j.tw + '.' }; if (!j.out && G.shuffle(s, j).items.length) return { do: 'unload', why: 'Moving what is in the way.' }; if (!j.insp) return { do: 'inspect', why: 'The customer is looking it over.' };
