@@ -7,3 +7,8 @@ for(let t=0;t<4000;t++){const sp=t%2?'van':'trailer',S=G.spaces(s).find(k=>k.id=
  for(const o of G.turns(G.dims(j))){if(o.w>S.W||o.l>S.L)continue;const p=G.nearest(s,j,sp,rnd(S.L),rnd(S.W),o.rot,o.tip);const B=G.blocks(s,sp,99),hit=(x,y)=>B.some(b=>x<b.x+b.l&&b.x<x+o.l&&y<b.y+b.w&&b.y<y+o.w);
   A(p.x>=0&&p.y>=0&&p.y+o.w<=S.W);if(!p.tight){A(!hit(p.x,p.y));ok++}else{tight++;const mx=S.L*(S.open?1.12:1)-o.l;for(let x=0;x<=mx;x++)for(let y=0;y<=S.W-o.w;y++)A(hit(x,y),'said tight but there is room')}}}
 console.log('turning: all pass.',ok,'found a free place,',tight,'truly had none');
+// too wide for the door but not for the inside: it goes in the narrow way and turns there. Too big every way: still refused
+{let n=0,spots=0;for(const t of G.D.trailers.filter(t=>t.type!=='Open'&&t.dW<t.W&&t.L>t.W)){s.jobs=[];s.trailer=t.name;const S=G.spaces(s).find(k=>k.id==='trailer'),mk1=(L,W)=>{const j=mk(5,L,W,20,false);s.jobs=[j];return j};
+ A(/^(FIT-OK|CAP)/.test(G.check(s,mk1(S.W,S.dW-10),'trailer',0,0,1,0).id),t.name+' turns inside');const p=G.spot(s,s.jobs[0],'trailer',false,{rot:1,tip:0});A(!p||p.rot===1,'Find a spot turns it');spots+=!!p;A.match(G.check(s,mk1(S.W,S.dW+1),'trailer',0,0,1,0).t,/too wide for the door/);A.match(G.check(s,mk1(S.L,S.W+1),'trailer',0,0,0,0).t,/too wide/);
+ if(S.H>=S.dH&&S.W>S.dW){const j=mk(6,S.W,S.dW-10,20,false);s.jobs=[j];A.match(G.check(s,j,'trailer',0,1,1,0).t,/outside/)}n++}
+ A(n>0&&spots>0);console.log('turning inside: pass on',n,'trailers')}

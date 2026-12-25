@@ -1,9 +1,9 @@
 // Stand-in for the account service: real Postgres (PGlite) running sql/setup.sql with row security, plus a small auth server
 const {PGlite}=require('@electric-sql/pglite'),fs=require('fs'),crypto=require('crypto'),http=require('http'),path=require('path');
-module.exports=async port=>{
+module.exports=async(port,oldSql)=>{
  const db=new PGlite();await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text unique,pw text);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.uid',true),'')::uuid$$;grant usage on schema auth,public to anon,authenticated;alter default privileges in schema public grant all on tables to anon,authenticated;`);
- const sql=fs.readFileSync('sql/setup.sql','utf8');await db.exec(sql);await db.exec(sql);
- const F={down:false,confirm:false,mails:[],db,calls:0,dropNext:false},tok=new Map(),b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+ const sql=fs.readFileSync('sql/setup.sql','utf8');if(oldSql)await db.exec(oldSql);else{await db.exec(sql);await db.exec(sql)}
+ const F={setup:()=>db.exec(sql),down:false,confirm:false,mails:[],db,calls:0,dropNext:false},tok=new Map(),b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
  const sess=u=>{const at=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:u.id,email:u.email,role:'authenticated',exp:Math.floor(Date.now()/1e3)+3600,n:Math.random()})+'.x'+crypto.randomBytes(6).toString('hex'),user={id:u.id,email:u.email,aud:'authenticated',identities:[{}]};tok.set(at,u.id);return{access_token:at,token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1e3)+3600,refresh_token:crypto.randomBytes(6).toString('hex'),user}};
  F.link=async m=>{const u=(await db.query('select * from auth.users where email=$1',[m.email])).rows[0],s=sess(u);return m.redirect+'#'+new URLSearchParams({access_token:s.access_token,expires_in:3600,expires_at:s.expires_at,refresh_token:s.refresh_token,token_type:'bearer',type:'recovery'})};
  F.as=async(uid,role,q,a=[])=>db.transaction(async t=>{await t.query(`select set_config('request.uid',$1,true)`,[uid||'']);await t.exec('set local role '+role);return t.query(q,a)});
@@ -15,9 +15,10 @@ module.exports=async port=>{
   if(p=='/auth/v1/recover'){F.mails.push({email:b.email,redirect:u.searchParams.get('redirect_to')});return go(200,{})}
   if(p=='/auth/v1/logout')return r.fulfill({status:204,headers:H});
   if(p=='/auth/v1/user'){if(!uid)return err(403,'bad_jwt');if(m=='PUT')await db.query('update auth.users set pw=$1 where id=$2',[b.password,uid]);const x=(await db.query('select * from auth.users where id=$1',[uid])).rows[0];return go(200,{id:x.id,email:x.email,identities:[{}]})}
-  if(p=='/rest/v1/odd_loads_careers'){const role=uid?'authenticated':'anon',eq=[...u.searchParams].filter(([k])=>k!='select').map(([k,v])=>[k,v.replace('eq.','')]);const ks=Object.keys(b),sel=u.searchParams.get('select')||'*';let Q,a=[];const wh=n=>eq.map(([k],i)=>`${k}=$${n+i+1}`).join(' and ');
-   if(m=='GET'){Q=`select ${sel} from odd_loads_careers where ${wh(0)}`;a=eq.map(e=>e[1])}else if(m=='POST'){Q=`insert into odd_loads_careers(${ks}) values(${ks.map((_,i)=>'$'+(i+1))}) returning ${sel}`;a=ks.map(k=>b[k])}else{Q=`update odd_loads_careers set ${ks.map((k,i)=>`${k}=$${i+1}`)} where ${wh(ks.length)} returning ${sel}`;a=[...ks.map(k=>b[k]),...eq.map(e=>e[1])]}
-   try{const R=await F.as(uid,role,Q,a);if(F.dropNext&&m!='GET'){F.dropNext=false;return r.abort()}return go(200,R.rows)}catch(e){return go(e.code=='23505'?409:403,{code:e.code,message:e.message})}}
+  if(p=='/rest/v1/rpc/odd_loads_world'){try{return go(200,(await F.as(uid,uid?'authenticated':'anon','select * from odd_loads_world()')).rows)}catch(e){return go(403,{code:e.code,message:e.message})}}
+  const T=p.slice(9);if(p=='/rest/v1/odd_loads_careers'||p=='/rest/v1/odd_loads_players'){const role=uid?'authenticated':'anon',eq=[...u.searchParams].filter(([k])=>!['select','order','limit','columns'].includes(k)).map(([k,v])=>[k,v.replace('eq.','')]);const ks=Object.keys(b),sel=u.searchParams.get('select')||'*';let Q,a=[];const wh=n=>eq.map(([k],i)=>`${k}=$${n+i+1}`).join(' and ');
+   if(m=='GET'){Q=`select ${sel} from ${T} where ${wh(0)}${u.searchParams.get('order')?' order by '+u.searchParams.get('order').replace('.',' '):''}`;a=eq.map(e=>e[1])}else if(m=='POST'){Q=`insert into ${T}(${ks}) values(${ks.map((_,i)=>'$'+(i+1))}) returning ${sel}`;a=ks.map(k=>b[k])}else if(m=='DELETE'){Q=`delete from ${T} where ${wh(0)} returning ${sel}`;a=eq.map(e=>e[1])}else{Q=`update ${T} set ${ks.map((k,i)=>`${k}=$${i+1}`)} where ${wh(ks.length)} returning ${sel}`;a=[...ks.map(k=>b[k]),...eq.map(e=>e[1])]}
+   try{const R=await F.as(uid,role,Q,a);if(F.dropNext&&m!='GET'){F.dropNext=false;return r.abort()}return go(200,R.rows)}catch(e){return go(e.code=='23505'?409:e.code=='42703'?400:403,{code:e.code,message:e.message})}}
   return err(404,'nope '+p)};
  http.createServer((q,r)=>{const f=path.join('site',q.url.split('?')[0]=='/'?'index.html':q.url.split('?')[0]);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':{'.html':'text/html','.js':'text/javascript','.woff2':'font/woff2'}[path.extname(f)]});r.end(fs.readFileSync(f))}).listen(port);
  return F};

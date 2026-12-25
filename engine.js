@@ -91,12 +91,14 @@ const trSpace = t => ({ id: 'trailer', label: t.name, L: t.L, W: t.W, H: t.H, dW
 const chestSpace = () => ({ id: 'chest', label: CHEST.name, L: CHEST.L, W: CHEST.W, H: CHEST.H, dW: CHEST.L, dH: 999, open: false, cold: true, box: true });
 function turns(it) { const o = [{ l: it.L, w: it.W, h: it.H, rot: 0, tip: 0 }, { l: it.W, w: it.L, h: it.H, rot: 1, tip: 0 }]; if (it.tip) o.push({ l: it.L, w: it.H, h: it.W, rot: 0, tip: 1 }, { l: it.H, w: it.L, h: it.W, rot: 1, tip: 1 }); return o; }
 // Why one orientation does not go in one space. Returns null when it fits.
-function whyNot(it, o, s) {
+// The way it sits inside need not be the way it came through the door: if any way in works, it can turn once it is inside.
+function whyNot(it, o, s, atDoor) {
   if (s.open && 'ECF'.includes(it.wx)) return { id: 'FIT-5', t: it.wx === 'E' ? 'It has to stay covered' : 'It has to stay cold' };
   if ('CF'.includes(it.wx) && !s.cold) return { id: 'FIT-5', t: 'It has to stay cold' };
   if (s.box) { if (o.l > s.L || o.w > s.W || o.h > s.H) return { id: 'FIT-2', t: 'Too big for the freezer chest' }; if (it.wt > CHEST.max) return { id: 'CAP-4', t: `Over the chest's ${CHEST.max} lb limit` }; return null; }
-  if (!s.open && o.h > s.dH) return { id: 'FIT-1', t: `${o.h - s.dH} in too tall for the door` };
-  if (!s.open && o.w > s.dW) return { id: 'FIT-1', t: `${o.w - s.dW} in too wide for the door` };
+  const door = !s.open && (o.h > s.dH || o.w > s.dW), turned = door && !atDoor && turns(it).some(q => !whyNot(it, q, s, true));
+  if (door && !turned && o.h > s.dH) return { id: 'FIT-1', t: `${o.h - s.dH} in too tall for the door` };
+  if (door && !turned) return { id: 'FIT-1', t: `${o.w - s.dW} in too wide for the door` };
   if (!s.open && o.h > s.H) return { id: 'FIT-2', t: `${o.h - s.H} in too tall inside` };
   // Decks 102 in wide may carry one heavy item that hangs over the sides (permit load)
   const over = s.open && s.W >= 102 && it.wt > 1500 && !o.rot && !o.tip && o.w - 102 <= 80;
@@ -181,7 +183,7 @@ function makeJob(n, seed, need, t, rid, at0) {
   const fr = sp ? at0 : pickW(r, names, cityW), dist = tree(fr).d, local = !sp && r() < (need === 1 ? 0.12 : 0.04);
   let to = fr, mi = Math.round(uni(r, 6, 42));
   if (!local) { const o = names.filter(c => c !== fr); to = pickW(r, o, o.map(c => CITY[c].size / dist[c] * Math.exp(-Math.pow(Math.log(dist[c] / PREF[need]), 2) / 1.125))); mi = dist[to]; }
-  const cu = pickW(r, D.cust, D.cust.map(c => c[1])), who = any(r, D.first) + ' ' + any(r, 'ABCDEFGHJKLMNPRSTW'.split('')) + '.';
+  const cu = pickW(r, D.cust, D.cust.map(c => c[1])), who = firstName(r()) + ' ' + any(r, 'ABCDEFGHJKLMNPRSTW'.split('')) + '.';
   const g = D.gear[it.gear] || [0, 0, 0]; let gear = 0; if (g[1]) for (const c of [fr, to]) gear += ((g[0] + g[1]) / 2 + g[2]) * region(c)[2]; gear = money(gear);
   const payer = !gear ? 'none' : sp ? 'customer' : pickW(r, ['you', 'customer', 'split'], gear < 900 ? [5, 3, 2] : [2, 7, 1.5]), yours = payer === 'you' ? gear : payer === 'split' ? gear / 2 : 0;
   const drive = mi / 62, legal = drive + 10 * Math.floor(drive / 11), urg = sp ? 0 : it.name === 'Wedding cake' ? 3 : pickW(r, [0, 1, 2, 3], [4, 6, 2.2, cu[0] === 'Rushed event planner' ? 8 : 1]);
@@ -215,6 +217,10 @@ function makeJob(n, seed, need, t, rid, at0) {
 const CUST = {}; D.cust.forEach(c => CUST[c[0]] = { name: c[0], strict: c[2], honest: c[3], patience: c[4], haggle: c[5] / 100, style: c[7] });
 
 /* ---------- career ---------- */
+// one number in, one first name out, with common ones coming up more
+function firstName(u) { const l = u < 0.5 ? root.NAMES.f : root.NAMES.m; return l[Math.floor(Math.pow(u * 2 % 1, 1.3) * l.length)]; }
+// a realistic full name, with common ones coming up more
+function personName(sex) { const p = l => l[Math.floor(Math.pow(Math.random(), 1.3) * l.length)]; return `${p(root.NAMES[sex] || root.NAMES.f)} ${p(root.NAMES.last)}`; }
 function start(name, city, seed) {
   seed = seed || Math.floor(Math.random() * 1e6) + 1;
   const s = { v: R.VERSION, seed, r: seed, name, t: R.CLK.startHour * 60, cash: R.MON.start, city, veh: 'Old cargo van', cond: 82, fuel: 22, odo: 148200, trailer: null, ups: {}, energy: 100, pace: 'normal',
@@ -835,5 +841,5 @@ function loan(s) { if (s.loan || s.cash >= R.MON.loanBelow) return; s.loan = R.M
 function payLoan(s) { if (s.cash < s.loan) return 'Not enough cash'; cash(s, -s.loan, 'MON-4', 'Loan repaid'); s.loan = 0; return ''; }
 function oddJob(s) { pass(s, R.MON.oddHours * 60, 'MON-5', 'Worked a day job'); s.energy = clamp(s.energy - 30, 1, 100); cash(s, R.MON.oddPay, 'MON-5', 'Day job'); }
 
-root.G = { lowOf, CATS: [...new Set([...D.items.map(i => i[1]), ...(root.MAKES || []).map(k => k.cat)])].sort(), R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, RARE, KIND, rareOf, rareFits, rareLock, isAuto, unit, restPlan, motelCost, TWP, TWD, SHOP, shopNow, gearPrice, sparePrice, buySpare, fitted, ownGear, covered, myCost, filmed, TRAILERS, VEHICLES, kind, noun, tradeIn, rigLaw, lawful, lawNo, applyReg, cdlNo, getCdl, hoursLeft, permitOf, permitPlan, permitState, getPermit, waitPermit, oversize, unpermitted, statesOn, office, daylight, parkNight, bed, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, payDown, noteLeft, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, wrapOf, tieOf, wraps, wrapBest, wrapUp, wrapUnits, buySup, knockRisk, sinceTie, checkLoad, slack, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
+root.G = { personName, lowOf, CATS: [...new Set([...D.items.map(i => i[1]), ...(root.MAKES || []).map(k => k.cat)])].sort(), R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, RARE, KIND, rareOf, rareFits, rareLock, isAuto, unit, restPlan, motelCost, TWP, TWD, SHOP, shopNow, gearPrice, sparePrice, buySpare, fitted, ownGear, covered, myCost, filmed, TRAILERS, VEHICLES, kind, noun, tradeIn, rigLaw, lawful, lawNo, applyReg, cdlNo, getCdl, hoursLeft, permitOf, permitPlan, permitState, getPermit, waitPermit, oversize, unpermitted, statesOn, office, daylight, parkNight, bed, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, payDown, noteLeft, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, wrapOf, tieOf, wraps, wrapBest, wrapUp, wrapUnits, buySup, knockRisk, sinceTie, checkLoad, slack, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
 })(typeof window !== 'undefined' ? window : globalThis);
