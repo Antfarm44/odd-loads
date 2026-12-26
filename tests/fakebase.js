@@ -1,5 +1,7 @@
 // Stand-in for the account service: real Postgres (PGlite) running sql/setup.sql with row security, plus a small auth server
 const {PGlite}=require('@electric-sql/pglite'),fs=require('fs'),crypto=require('crypto'),http=require('http'),path=require('path');
+// a real file in site/ is a stale copy, so tests would pass on code that never ships
+for(const f of fs.readdirSync('site'))if(/\.(js|html)$/.test(f)&&!fs.lstatSync('site/'+f).isSymbolicLink())throw Error('site/'+f+' is a copy, not a link to the game');
 module.exports=async(port,oldSql)=>{
  const db=new PGlite();await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text unique,pw text);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.uid',true),'')::uuid$$;grant usage on schema auth,public to anon,authenticated;alter default privileges in schema public grant all on tables to anon,authenticated;`);
  const sql=fs.readFileSync('sql/setup.sql','utf8');if(oldSql)await db.exec(oldSql);else{await db.exec(sql);await db.exec(sql)}

@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.12.1', when: 'December 25, 2026', items: ['Fixed a mistake in the last update that broke the map and could stop drives, road events and screens from working'] },
   { v: '0.12', when: 'December 25, 2026', items: ['Keep as many careers as you like on one account, each with its own character, company and money. Switch between them under More', 'Every career has a character. Pick female or male, then type a name or tap Random for a realistic one', 'See other players on your map as blue trucks. Tap one to see who it is, what they drive and where they are headed', 'A leaderboard by earnings, jobs, rating or miles, under More', 'Sharing is off until you turn it on under More. Players see your username, never your email', 'Cargo can now turn or stand up inside a trailer or van even when it would not come through the door that way, as long as it goes in some other way'] },
   { v: '0.11.2', when: 'December 25, 2026', items: ['Have the game stop for fuel by itself when you have 200, 150, 100 or 50 miles left. Set it on the Trip tab while driving'] },
   { v: '0.11.1', when: 'December 25, 2026', items: ['Some rare, ultra-rare and top-paying listings now want a real veteran, with anywhere from 25 to 400 finished deliveries'] },
