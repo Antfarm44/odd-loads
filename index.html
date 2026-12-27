@@ -67,6 +67,10 @@ dialog{border:0;border-radius:14px;padding:0;width:min(620px,calc(100vw - 20px))
 .logl{font-size:calc(14px*var(--k));border-bottom:1px solid var(--line);padding:6px 0;display:grid;grid-template-columns:92px 64px minmax(0,1fr);gap:8px}.logl b{font-weight:600;color:var(--dim)}hr{border:0;border-top:1.5px solid var(--line);margin:4px 0;width:100%}
 </style>
 <style>
+.face{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#141414;font-weight:800;font-size:calc(13px*var(--k));border:1.5px solid #14141455}.says{display:flex;gap:10px;align-items:start;padding:6px 0}.says.me{flex-direction:row-reverse;text-align:right}.talk{min-height:96px}.bigbid{background:var(--sign);color:var(--signink);border-radius:12px;padding:12px 16px;display:grid;justify-items:center;text-align:center}.bigbid b{font-size:calc(38px*var(--k));line-height:1.1;font-weight:800}.bigbid small{font-size:calc(15px*var(--k))}
+.teaser{display:grid;gap:2px;width:100%;text-align:left;background:var(--go);color:var(--goink);border-color:var(--go);margin-bottom:12px}.teaser b{font-size:calc(18px*var(--k));font-weight:800}.teaser span{font-weight:400;font-size:calc(14px*var(--k))}summary{cursor:pointer;min-height:32px}.fin{border-top:1.5px solid var(--line)}.fin summary{display:flex;align-items:center;gap:12px;padding:9px 0;list-style:none}.fin summary::-webkit-details-marker{display:none}.fin .nm{flex:1;display:grid}.fin .nm small{font-size:calc(14px*var(--k));color:var(--dim)}
+</style>
+<style>
 /* phones, upright or on their side */
 @media(max-width:700px),(max-height:500px){
 :root{--base:.84}body{line-height:1.38}button{min-height:40px;padding:6px 11px}select,input,textarea{min-height:40px;padding:5px 8px}.row{gap:8px}
@@ -83,6 +87,6 @@ dialog{width:100%;max-width:100%;margin:auto 0 0;border-radius:14px 14px 0 0;max
 @media(max-height:500px) and (min-width:560px){[data-tab=trip] #main{grid-template:minmax(0,1fr)/minmax(0,45%) minmax(0,1fr)}#tabs button{min-height:38px}dialog{width:min(620px,100%);margin:auto auto 0}#gate{align-content:start}}
 </style>
 <dialog id="sheet"><div id="sheetin"></div></dialog><div id="toast" role="status"></div>
-<script src="supabase.js?v=e6fc4679"></script><script src="names.js?v=e6fc4679"></script><script src="data.js?v=e6fc4679"></script><script src="rare.js?v=e6fc4679"></script><script src="makes.js?v=e6fc4679"></script>
-<script src="engine.js?v=e6fc4679"></script><script src="updates.js?v=e6fc4679"></script><script src="account.js?v=e6fc4679"></script><script src="ui.js?v=e6fc4679"></script>
+<script src="supabase.js?v=e5558a8e"></script><script src="names.js?v=e5558a8e"></script><script src="data.js?v=e5558a8e"></script><script src="rare.js?v=e5558a8e"></script><script src="makes.js?v=e5558a8e"></script>
+<script src="cast.js?v=e5558a8e"></script><script src="engine.js?v=e5558a8e"></script><script src="show.js?v=e5558a8e"></script><script src="updates.js?v=e5558a8e"></script><script src="account.js?v=e5558a8e"></script><script src="ui.js?v=e5558a8e"></script>
 </body></html>

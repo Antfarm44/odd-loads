@@ -4,7 +4,7 @@
 const G = root.G;
 function safest(s, o) { let b = 0, bs = -1e9; o.forEach((x, i) => { const c = typeof x.c$ === 'number' ? x.c$ : 0, h = typeof x.h === 'number' ? x.h : x.h ? 2.5 : 0; let v = c / 40 - h - (x.p !== undefined ? 4 : 0) + (x.mood || 0) * 0.6 - (x.end ? 5 : 0) + (x.nap || x.sleep ? 6 : 0) - (x.dmg || 0) - (c < 0 && -c > s.cash ? 5 : 0); if (v > bs) { bs = v; b = i; } }); return b; }
 function bestJob(s, from, near, toward) {
-  let b = null, bs = -1e9; const R = G.R;
+  let b = null, bs = -1e9; const R = G.R; if (s.show) return b;
   for (const e of s.board) { const j = G.jobOf(s, e), dead = G.miles(from, j.from); if (dead > near || G.locked(s, j) || !G.fitsRig(s, j).ok) continue;
     if (toward && G.miles(toward, j.to) > 160) continue; const all = dead + j.mi, hrs = all / 62, need = hrs + 10 * Math.floor(hrs / 9) + 6; const pp = G.permitPlan(s, j); if (need + (pp ? pp.wait * 24 + hrs * 0.7 : 0) > j.days * 24) continue;
     if (G.myCost(s, j) + (pp ? pp.cost : 0) > s.cash - 120) continue; const net = j.pay - G.myCost(s, j) - (pp ? pp.cost : 0) - all * (0.12 + G.fuelPrice(s.city, G.veh(s).fuel, s.t) / (G.mpg(s) * 0.9)), v = net / (hrs * 1.7 + 2 + (pp ? Math.max(0, pp.wait * 24 - dead / 62 * 1.7) + hrs * 0.7 : 0)); if (net > 40 && v > bs) { bs = v; b = j; } }
