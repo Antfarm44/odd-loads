@@ -37,6 +37,9 @@ const R = {
   MON: { start: 1500, loan: 1000, repay: 1150, loanBelow: 300, oddPay: 120, oddHours: 8, repairPerPoint: 45 },
   // Odd Loads subscriptions. Plus judges one job at a time; Premium does everything Plus does and searches the whole board
   SUBS: { plus: { name: 'Odd Loads Plus', week: 175, rank: 1 }, premium: { name: 'Odd Loads Premium', week: 450, rank: 2 } }, plusJobs: 8, wayMiles: 100,
+  // Your company. seat = what a business account pays a week for one driver's Premium and Road Club Gold. gain = what each benefit adds to a driver's profit, as measured by co.test.js
+  CO: { jobs: 25, rating: 4.3, fee: 2500, cuts: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35], bonus: [0, 500, 1500, 4000], seat: { p: 120, g: 35 }, gain: { fuel: 0.03, prem: 0.18, club: 0.06 }, pride: 0.14, back: 60, own: 40000, fuel: 0.9, look: 2,
+    office: [{ name: 'Kitchen table', most: 2, price: 0, week: 0 }, { name: 'Small office', most: 4, price: 6000, week: 500 }, { name: 'Dispatch office', most: 8, price: 30000, week: 1800 }] },
   FUELSTOP: [5, 10], // minutes, picked at random
   FUELAT: [0, 50, 100, 150, 200], // miles of range left at which it can stop for fuel by itself
   // Dealership. used = condition and miles on the lot. trade = share of the price a dealer pays before wear
