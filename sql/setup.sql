@@ -27,7 +27,11 @@ alter table public.odd_loads_careers
   add column if not exists miles bigint check (miles >= 0),
   add column if not exists day integer check (day >= 0),
   add column if not exists rating numeric(3, 2) check (rating between 0 and 5),
+  add column if not exists wk integer check (wk > 0),
+  add column if not exists wknet bigint,
+  add column if not exists wkrank smallint check (wkrank between 1 and 20),
   add column if not exists made_at timestamptz not null default now();
+-- wk, wknet and wkrank are the latest shared week of the game show: which week, the profit and the place
 -- the career you already have stays as it is, and becomes one of many
 do $$ begin
   if (select array_length(conkey, 1) from pg_constraint where conrelid = 'public.odd_loads_careers'::regclass and contype = 'p') = 1 then
@@ -75,10 +79,10 @@ create policy "own player change" on public.odd_loads_players for update to auth
 drop function if exists public.odd_loads_world();
 create function public.odd_loads_world() returns table (
   id text, mine text, username text, who text, sex text, co text, veh text, trl text, spot text, nxt text, dest text, along real,
-  earned bigint, jobs integer, miles bigint, day integer, rating numeric, ago bigint
+  earned bigint, jobs integer, miles bigint, day integer, rating numeric, ago bigint, wk integer, wknet bigint, wkrank smallint
 ) language sql stable security definer set search_path = '' as $$
   select md5(q.user_id::text || q.slot), case when q.user_id = auth.uid() then q.slot end, q.username, q.who, q.sex, q.co, q.veh, q.trl, q.spot, q.nxt, q.dest, q.along,
-    q.earned, q.jobs, q.miles, q.day, q.rating, greatest(0, extract(epoch from now() - q.saved_at))::bigint
+    q.earned, q.jobs, q.miles, q.day, q.rating, greatest(0, extract(epoch from now() - q.saved_at))::bigint, q.wk, q.wknet, q.wkrank
   from (
     select c.*, p.username,
       row_number() over (order by c.saved_at desc) as r1, row_number() over (order by c.earned desc nulls last) as r2, row_number() over (order by c.jobs desc nulls last) as r3,

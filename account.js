@@ -6,7 +6,7 @@ const URL_ = 'https://pzafljnogyjmdkljlpbp.supabase.co', KEY = 'sb_publishable_j
 const link = new URLSearchParams(location.hash.slice(1)); // read before the library clears it
 const sb = window.supabase.createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit', storageKey: 'oddloads.auth' } });
 const writer = Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join(''); // this open page
-let me = null, rev = 0, cur = 'main', old = null, busy = Promise.resolve(), leaving = false, lost = () => { };
+let me = null, rev = 0, cur = 'main', old = null, weeks = false, busy = Promise.resolve(), leaving = false, lost = () => { };
 // cur = the open career. old = the database has not had the newer setup script yet, so there is one career and no other players
 const say = m => Object.assign(new Error(m), { say: m });
 const SAY = {
@@ -23,7 +23,8 @@ const setRev = n => { rev = n; try { localStorage.setItem(slot() + '.rev', n); }
 function choose(c) { cur = c; try { localStorage.setItem('oddloads.' + me.id + '.cur', c); } catch (e) { } try { rev = +localStorage.getItem(slot() + '.rev') || 0; } catch (e) { rev = 0; } }
 function use(user) { me = { id: user.id, email: user.email }; let c = 'main'; try { c = localStorage.getItem('oddloads.' + me.id + '.cur') || c; } catch (e) { } choose(c); }
 // finds out once a page whether the newer tables are there
-async function ready() { if (old !== null) return; const r = await limit(sb.from(TABLE).select('slot').eq('user_id', me.id).limit(1)); if (r.error && r.error.code === '42703') { old = true; if (cur !== 'main') choose('main'); return; } ok(r); old = false; }
+async function ready() { if (old !== null) return; const r = await limit(sb.from(TABLE).select('slot').eq('user_id', me.id).limit(1)); if (r.error && r.error.code === '42703') { old = true; if (cur !== 'main') choose('main'); return; } ok(r); const w = await limit(sb.from(TABLE).select('wk').eq('user_id', me.id).limit(1)); weeks = !w.error; old = false; } // weeks = the database can keep results of shared show weeks
+const trim = card => { if (weeks || !card) return card; const { wk, wknet, wkrank, ...c } = card; return c; };
 const own = q => old ? q.eq('user_id', me.id) : q.eq('user_id', me.id).eq('slot', cur);
 const strong = p => { if (p.length < 8) throw say('Passwords need at least 8 characters.'); };
 const read = async cols => { await ready(); return ok(await limit(own(sb.from(TABLE).select(cols)).maybeSingle())); };
@@ -53,7 +54,7 @@ window.Account = {
       const now = await read('rev,writer'); if (mine !== cur) return 'moved'; if (!now && base && !old && !force) return 'gone';
       if (now && now.rev !== base) { if (!force && !(now.writer === writer && now.rev === base + 1)) return 'conflict'; base = now.rev; } // same writer: our own save whose answer got lost
       if (!now) base = 0;
-      const row = { rev: base + 1, writer, career: text, ...(old ? { saved_at: new Date().toISOString() } : card) };
+      const row = { rev: base + 1, writer, career: text, ...(old ? { saved_at: new Date().toISOString() } : trim(card)) };
       const r = await limit(now ? own(sb.from(TABLE).update(row)).eq('rev', base).select('rev') : sb.from(TABLE).insert({ user_id: me.id, ...(old ? {} : { slot: mine }), ...row }).select('rev'));
       if (r.error && r.error.code === '23505') return 'conflict'; if (!ok(r).length) return 'conflict'; if (mine !== cur) return 'moved'; setRev(base + 1); return 'ok';
     });

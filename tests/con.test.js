@@ -1,0 +1,30 @@
+// Repeat customers and contracts. node con.test.js [careers] [deliveries] also prints how much turns up and what it pays
+const c=require('./load.js'),A=require('assert'),{G,WORLD:X,COMPANY:K,CONTRACT:Q,Bot}=c,R=G.R,sim=require('./sim.js'),N=+process.argv[2]||6,J=+process.argv[3]||60;
+const mk=(n,rig)=>{const s=G.start('T','Kansas City, MO',n);if(rig){s.veh=rig;s.reg=true}for(let i=0;i<8;i++)s.reviews.push({stars:5,who:'x',text:'',item:'b',t:0});s.totals.jobs=40;s.cash=9000;return s};
+const wait=(s,f,max=60)=>{for(let i=0;i<max*4&&!f();i++)G.pass(s,360);return f()};
+const deliver=(s,j,late)=>{j.at={sp:'van',x:0,y:0,l:1,w:1,h:1};j.tw='';s.city=j.to;if(late)s.t=j.due+60;j.insp={late:late?1:0,lateCut:0,claim:0,cut:0,kind:''};return G.settle(s,j)};
+/* a business writes, and what it asks for fits */
+{const s=mk(1);A(wait(s,()=>s.con.offers.some(o=>o.k==='c')),'somebody writes');const o=s.con.offers.find(o=>o.k==='c');A(Q.youFit(s,o.j));A(o.total>=4&&o.total<=8);const w=G.worthOf(o.j,o.pay);A(w>1.1&&w<3,'fair pay '+w);A(o.pay>=40);const p=o.pay,r=Q.ask(s,o.id);A.equal(o.pay>p,r);A.equal(Q.ask(s,o.id),false);
+A.equal(Q.sign(s,o.id,'you'),'');const k=s.con.list[0];A.equal(k.left,o.total);A.match(Q.sign(s,o.id,'you'),/gone/);
+/* a load is a normal job, and putting it back before driving costs nothing */
+A.equal(Q.take(s,k.id),'');let j=G.find(s,k.n);A(j&&j.con===k.id&&j.due===k.due&&j.pay===k.pay);A(G.fitsRig(s,j).ok);A.match(Q.take(s,k.id),/nothing/);G.cancel(s,j.n);A.equal(k.n,0);A(Q.ready(k));
+/* every load on time earns the bonus */
+const want=k.total;let n=0;while(s.con.list.includes(k)&&n<20){if(Q.ready(k)){A.equal(Q.take(s,k.id),'');deliver(s,G.find(s,k.n));n++}G.pass(s,360*2)}A.equal(n,want);A.equal(s.con.hist[0][1],want);const b=s.log.filter(l=>l[1]==='CON-4');A.equal(b.length,1);
+A.equal(JSON.stringify(Q.book(JSON.parse(JSON.stringify(s)))),JSON.stringify(s.con))}
+/* missing loads: a warning, then they leave with a mark */
+{const s=mk(2);wait(s,()=>s.con.offers.some(o=>o.k==='c'));const o=s.con.offers.find(o=>o.k==='c');Q.sign(s,o.id,'you');const k=s.con.list[0],rv=s.reviews.length;for(let i=0;i<60&&s.con.list.includes(k);i++)G.pass(s,1440);A(!s.con.list.includes(k));A.equal(k.miss,2);A.equal(s.reviews.length,rv+1);A.equal(s.reviews[rv].stars,2);A(!s.log.some(l=>l[1]==='CON-4'))}
+/* late still counts, without a bonus. Walking away leaves a mark, and a booked load has to be dealt with first */
+{const s=mk(3);wait(s,()=>s.con.offers.some(o=>o.k==='c'));const o=s.con.offers.find(o=>o.k==='c');Q.sign(s,o.id,'you');const k=s.con.list[0];Q.take(s,k.id);A.match(Q.quit(s,k.id),/first/);deliver(s,G.find(s,k.n),true);A.equal(k.late,1);A.equal(k.done,1);A.equal(k.miss,0);A(Q.ready(k));const rv=s.reviews.length;A.equal(Q.quit(s,k.id),'');A.equal(s.reviews.length,rv+1)}
+/* the week of the show is not held against you */
+{const s=mk(4);wait(s,()=>s.con.offers.some(o=>o.k==='c'));const o=s.con.offers.find(o=>o.k==='c');Q.sign(s,o.id,'you');const k=s.con.list[0],d=k.due;A.equal(c.SHOW.join(s),'');for(let i=0;i<500&&s.show;i++){while(c.SHOW.liveLot(s))c.SHOW.quit(s);if(s.show)G.pass(s,60)}A(!s.show);G.pass(s,10);A.equal(k.miss,0);A(k.due>=d+6.5*1440,'moved by the week')}
+/* the same person comes back with one job, straight to your bookings */
+{const s=mk(5);let j;for(let t=0;t<200&&!s.con.soon.some(q=>!q.o);t++){j=G.makeJob(t+1,9,1,s.t);if(j.from===j.to||Q.goods(j)||/Business|Resell/.test(j.cust)||j.mi<90||j.rare)continue;Q.liked(s,j,5)}const q=s.con.soon.find(q=>!q.o);A(q);A(wait(s,()=>s.con.offers.some(o=>o.k==='one'),25));const o=s.con.offers.find(o=>o.k==='one');A.equal(o.j.who,q.who);const n=s.jobs.length;A.equal(Q.takeOne(s,o.id),'');A.equal(s.jobs.length,n+1);A(s.jobs[n].due>s.t);A(!s.con.offers.includes(o))}
+/* a hired driver runs one by themselves, and it comes back to you if they leave */
+{const s=mk(6);K.start(s,'Acme');G.joinSub(s,'plus');s.cash=9e4;G.joinClub(s,'plat');for(let d=0;d<30;d++){s.cash=9e4;G.pass(s,1440)}const d=s.npc.d.filter(x=>x.n>4).sort((a,b)=>X.stage(b)-X.stage(a))[0];d.co={cut:.1,p:'',t0:s.t,mood:80,made:0};s.con.freshAt=0;
+let o;for(let i=0;i<60&&!o;i++){s.cash=9e4;s.con.offers=s.con.offers.filter(x=>x.k!=='c');s.con.freshAt=0;G.pass(s,720);o=s.con.offers.find(x=>x.k==='c'&&Q.runners(s,x.j).includes(d.id))}A(o,'one for the driver');A.equal(Q.sign(s,o.id,d.id),'');const k=s.con.list.find(x=>x.run===d.id);A.match(Q.take(s,k.id),/nothing/);for(let i=0;i<80&&!k.done;i++){s.cash=9e4;d.co&&(d.co.mood=80);G.pass(s,720)}A(k.done>0,'the driver delivers');A(!Q.runners(s,k.j).includes(d.id),'one each');
+if(s.con.list.includes(k)){K.part(s,d.id);G.pass(s,60);A.equal(k.run,'you');A(k.n>=0)}}
+/* some prices come down, and the listing says so */
+{const s=mk(7);let up=0,dn=0;for(const b of s.board){const j=G.jobOf(s,b);(j.ups||[]).reduce((p,u)=>{u[1]>p?up++:dn++;return u[1]},j.first)}A(dn>0&&dn<up,'down '+dn+' up '+up);console.log('price changes on a board: up',up,'down',dn)}
+/* how much turns up over a career, and how it compares with the board */
+sim.set(sim.fresh());let of=0,one=0,sg=0,hist=0,days=0,pay=0,w=0;for(let k=1;k<=N;k++){const T0=Date.now(),s=G.start('T',G.names[k*7%G.names.length],k);let g=0;const seen=new Set();while(s.totals.jobs<J&&g++<4000){sim.cont(s,s.totals.jobs+1);for(const o of [...s.con.offers]){if(seen.has(o.id))continue;seen.add(o.id);if(o.k==='one'){one++;continue}A(o.pay>0&&o.pay<1e6);of++;w+=G.worthOf(o.j,o.pay);if(Q.runners(s,o.j).includes('you')&&!Q.sign(s,o.id,'you'))sg++}for(const x of s.con.list)if(Q.ready(x)&&!s.trip&&s.jobs.length<2)Q.take(s,x.id)}if(process.env.V)console.log(k,Date.now()-T0,s.t/1440,g);days+=s.t/1440;hist+=s.con.hist.filter(h=>h[1]===h[2]).length;pay+=s.con.hist.reduce((a,h)=>a+h[3],0)}
+console.log(`${N} careers, ${Math.round(days/N)} days each: ${(of/N).toFixed(1)} contracts offered, ${(one/N).toFixed(1)} repeat jobs, signed ${(sg/N).toFixed(1)}, finished in full ${(hist/N).toFixed(1)}, usual pay x${(w/Math.max(1,of)).toFixed(2)}, contract pay ${Math.round(pay/N)}`);A(of>0&&one>0);console.log('contracts: all pass');

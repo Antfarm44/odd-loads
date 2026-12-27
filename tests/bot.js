@@ -55,7 +55,7 @@ function broken(s) {
   if (![s.cash, s.t, s.fuel, s.energy, s.cond].every(num)) b.push('A number went missing');
   if (s.fuel < 0 || s.fuel > G.veh(s).tank + 0.01) b.push('FUEL: tank out of range'); if (s.energy < 0 || s.energy > 100) b.push('SLP: energy out of range');
   if (L.pct > G.R.CAP.hardStop + 0.01) b.push('CAP-5: over the hard limit');
-  for (const S of G.spaces(s)) { const B = G.blocks(s, S.id); for (let i = 0; i < B.length; i++) { if (B[i].x + B[i].l > S.L * (S.open ? 1.12 : 1) + 0.1 || (!S.box && B[i].w <= S.W && B[i].y + B[i].w > S.W + 0.1)) b.push('FIT-3: cargo outside the ' + S.id); if (!S.open && !S.box && B[i].h > Math.min(S.H, S.dH)) b.push('FIT-1: cargo taller than the door'); for (let k = i + 1; k < B.length; k++) if (B[i].x < B[k].x + B[k].l && B[k].x < B[i].x + B[i].l && B[i].y < B[k].y + B[k].w && B[k].y < B[i].y + B[i].w) b.push('FIT-4: cargo overlaps'); } }
+  for (const S of G.spaces(s)) { const B = G.blocks(s, S.id); for (let i = 0; i < B.length; i++) { if (B[i].x + B[i].l > S.L * (S.open ? 1.12 : 1) + 0.1 || (!S.box && B[i].w <= S.W && B[i].y + B[i].w > S.W + 0.1)) b.push('FIT-3: cargo outside the ' + S.id); if (!S.open && !S.box && B[i].h > S.H) b.push('FIT-1: cargo taller than the inside'); for (let k = i + 1; k < B.length; k++) if (B[i].x < B[k].x + B[k].l && B[k].x < B[i].x + B[i].l && B[i].y < B[k].y + B[k].w && B[k].y < B[i].y + B[i].w) b.push('FIT-4: cargo overlaps'); } }
   if (s.reviews.some(r => r.stars < 1 || r.stars > 5)) b.push('RAT: bad star value'); if (s.jobs.length > G.R.plusJobs) b.push('JOB: too many jobs');
   return b;
 }
