@@ -18,9 +18,8 @@ function join(s) {
   const no = joinNo(s); if (no) return no; const q = s.shows = s.shows || { n: 0, wins: 0, met: {}, recent: [], hist: [] }, r = G.rng(s.seed * 31 + Math.floor(s.t) + q.n * 7717); r(); q.n++;
   // faces you have not seen lately come first
   const pool = Object.keys(CAST).filter(id => !q.recent.includes(id)), ids = []; while (ids.length < W.cast) { const id = any(r, pool); if (!ids.includes(id)) ids.push(id); } q.recent = [...ids, ...q.recent].slice(0, 25);
-  const near = G.names.filter(c => miles(s.city, c) > 40 && miles(s.city, c) < 520);
   s.show = { n: q.n, t0: s.t, end: s.t + W.days * 1440, k: Math.floor(r() * 1e9), next: 0, live: false, lots: [], side: [], sided: 0, sideAt: 0, led: {}, done: [], news: [], cash0: s.cash,
-    cast: ids.map(id => ({ id, at: any(r, near), free: s.t, t0: s.t, runs: [], bill: D.vehicles.find(v => v.name === CAST[id].v).week })) };
+    cast: ids.map(id => ({ id, at: any(r, G.names), free: s.t, t0: s.t, runs: [], bill: D.vehicles.find(v => v.name === CAST[id].v).week })) };
   G.log(s, 'SHOW-1', `Joined Haul or Nothing number ${q.n} against ${ids.map(id => CAST[id].name).join(', ')}`); tick(s); return '';
 }
 const dice = s => { s.show.k = (s.show.k * 1103515245 + 12345) % 2147483648; return G.rng(s.show.k); };
@@ -49,11 +48,14 @@ const legal = s => (v, t) => !G.lawNo({ ...s, show: s.show || 1 }, v, t);
 function tail(s) { let at = G.here(s), h = 0; const L = [...s.jobs].sort((a, b) => a.due - b.due); L.forEach(j => { const m = (j.at ? 0 : miles(at, j.from)) + (j.at ? miles(at, j.to) : j.mi); h += m / 62 * 1.6 + 2; at = j.to; }); return { at, h }; }
 const mine = (s, lot) => { const q = tail(s), p = plan({ at: q.at, t: s.t, v: G.veh(s), t0: G.trl(s), can: legal(s) }, lot.j); return p && { ...p, at: q.at, busy: q.h, slack: lot.hrs - q.h - p.hrs }; };
 
+// how far everybody will be from a pickup once they finish what they are on, closest first
+const nearest = (s, j) => [{ id: 'you', mi: miles(tail(s).at, j.from) }, ...s.show.cast.map(c => ({ id: c.id, mi: miles(c.at, j.from) }))].sort((a, b) => a.mi - b.mi);
+
 /* ---------- SHOW-3: the shipments of the week ---------- */
 function makeLot(s, r) {
   const used = s.show.lots.map(l => l.key), at = G.here(s);
   for (let i = 0; i < 80; i++) {
-    const key = any(r, KEYS); if (used.includes(key)) continue; const near = G.names.filter(c => miles(at, c) < (i < 40 ? 420 : 700)), from = any(r, near), n = s.nextJob + i, j = G.makeJob(n, s.seed + 77, 0, s.t, `${key}-${1 + Math.floor(r() * 1e6)}`, from); if (!j || j.from === j.to || j.mi < 220 || j.mi > 1300) continue;
+    const key = any(r, KEYS); if (used.includes(key)) continue; const from = any(r, G.names), n = s.nextJob + i, j = G.makeJob(n, s.seed + 77, 0, s.t, `${key}-${1 + Math.floor(r() * 1e6)}`, from); if (!j || j.from === j.to || j.mi < 220 || j.mi > 1300) continue;
     const o = { at, t: s.t, v: G.veh(s), t0: G.trl(s), can: legal(s) }; let p = plan(o, j); if (!p || p.wait > 40) continue;
     delete j.rare; delete j.rid; Object.assign(j, { show: true, minr: 0, minj: 0, need: Math.min(5, j.need) }); s.nextJob = n + 1; let twist = r();
     if (j.gearCost && r() < 0.5) { j.payer = 'you'; j.yours = j.gearCost; }
@@ -61,7 +63,7 @@ function makeLot(s, r) {
     if (twist < 0.25) { const real = { ...j.real }, heavy = r() < 0.4, k = uni(r, 1.08, 1.22); if (heavy) real.wt = rnd5(j.wt * uni(r, 1.15, 1.4)); else { real.H = Math.round(j.H * k); if (r() < 0.6) real.L = Math.round(j.L * k); if (r() < 0.4) real.W = Math.round(j.W * (1 + (k - 1) * 0.6)); } if (RENTABLE.some(q => legal(s)(q.v, q.t) && G.goesOn({ ...it(j), ...real }, q))) { j.real = real; j.wrong = true; j.tw = heavy ? 'Heavier than listed' : 'Bigger than listed'; } }
     else if (twist < 0.7) { const T = D.tw.filter(x => x[2] === 'Any' && !D.only[x[0]] && !/listed|Third-floor/.test(x[0])); j.tw = any(r, T)[0]; } else j.tw = '';
     p = plan(o, j); const ways = s.show.cast.map(c => { const C = CAST[c.id]; return plan({ at: c.at, t: s.t, v: vehOf(C.v), t0: C.t && trlOf(C.t) }, j); }).filter(Boolean), typ = [p, ...ways].sort((a, b) => a.hrs - b.hrs)[Math.floor((ways.length + 1) / 2)], left = (s.show.end - s.t) / 60;
-    const hrs = Math.round(Math.max(p.hrs * 1.12, typ.hrs * uni(r, 1.05, 1.5)) + uni(r, 2, 12)); if (hrs > left - 1) continue;
+    const hrs = Math.round(typ.hrs * uni(r, 1.05, 1.4) + uni(r, 2, 10)); if (hrs > left - 1) continue;
     const mid = [p, ...ways].map(q => q.sum + q.wage).sort((a, b) => a - b)[Math.floor((ways.length + 1) / 2)], open = Math.ceil(Math.max(700, mid * uni(r, 1.45, 2)) / 50) * 50;
     return { key, j, hrs, open, cur: open, lead: '', last: {}, out: [], f: {}, going: 0, talk: [], picky: r() < 0.3, st: 'up' };
   }
@@ -190,5 +192,5 @@ function finish(s) {
   s.show = null; if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
   if (prize) G.cash(s, prize, 'SHOW-9', `Haul or Nothing prize, place ${rank}`); G.log(s, 'SHOW-9', `Finished ${rank} of ${L.length} with $${L[rank - 1].net} profit`); G.fillBoard(s);
 }
-root.SHOW = { CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, liveLot, stepOf, nextBid, bid, pass, quit, starsOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
+root.SHOW = { CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, stepOf, nextBid, bid, pass, quit, starsOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
 })(typeof window !== 'undefined' ? window : globalThis);
