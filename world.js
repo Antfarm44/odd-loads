@@ -36,6 +36,11 @@ function arrive(s, r, id) {
   const w = s.npc, on = new Set(w.d.map(d => d.id)), was = w.gone; let pool = IDS.filter(x => !on.has(x) && !was[x]); if (!pool.length) pool = IDS.filter(x => !on.has(x) && s.t - was[x] > W.back * DAY); id = id || any(r, pool); if (!id) return null; const again = was[id]; delete was[id];
   const d = { id, v: OLD, cash: Math.round(uni(r, ...W.cash)), owe: 0, pay: 0, n: 0, got: 0, mi: 0, r: 0, at: CAST[id].home, born: Math.round(s.t), seen: Math.round(s.t), next: Math.round(s.t + uni(r, 10, 400)), log: [] }; w.d.push(d); tell(s, d, again ? 'back' : 'new'); return d;
 }
+// newcomers come in ones, twos and threes, and hold off while too many of those already here are still finding their feet
+function newcomers(s, r) {
+  const w = s.npc, green = w.d.filter(d => d.n < W.settled).length / Math.max(1, w.d.length), wait = s.t - (w.last || 0) > W.longest * DAY; if (w.d.length >= W.most || green > W.green && !wait) return;
+  const x = r(); for (let n = green > W.green || x < 0.6 ? 1 : x < 0.88 ? 2 : 3; n > 0 && w.d.length < W.most; n--) arrive(s, r); w.last = Math.round(s.t);
+}
 function leave(s, d, k) { tell(s, d, k); s.npc.d = s.npc.d.filter(x => x !== d); s.npc.gone[d.id] = Math.round(s.t); }
 function bills(s, d) { const days = (s.t - d.seen) / DAY; d.seen = Math.round(s.t); d.cash -= days * (W.living + V[d.v].week / 7); if (d.owe) { const p = Math.min(d.owe, days * d.pay / 7); d.cash -= p; d.owe -= p; if (d.owe < 1) { d.owe = d.pay = 0; tell(s, d, 'paid', d.v === OLD && d.t || d.v); } } }
 
@@ -73,12 +78,13 @@ function turn(s, d, r) {
 }
 
 /* ---------- NPC-5: the clock ---------- */
-function begin(s) { s.npc = { k: (s.seed * 131 + Math.floor(s.t) * 7 + 5) % 2147483648, next: 0, newAt: 0, n: 0, d: [], gone: {}, news: [] }; const w = s.npc, r = dice(w); for (let i = 0; i < W.first; i++) arrive(s, r); w.news = []; w.newAt = Math.round(s.t + uni(r, ...W.gap) * DAY); }
+function begin(s) { s.npc = { k: (s.seed * 131 + Math.floor(s.t) * 7 + 5) % 2147483648, next: 0, newAt: 0, n: 0, d: [], gone: {}, news: [] }; const w = s.npc, r = dice(w); const L = Object.keys(WANT), who = []; while (who.length < W.first) { const id = any(r, IDS.filter(x => !who.includes(x) && (who.length >= L.length * 2 || CAST[x].love === L[who.length % L.length]))); who.push(id); } who.forEach(id => arrive(s, r, id)); // a couple of people for every kind of work, then anyone
+  w.news = []; w.last = Math.round(s.t); w.newAt = Math.round(s.t + uni(r, ...W.gap) * DAY); }
 function tick(s) {
   if (!s.npc) begin(s); const w = s.npc; if (s.t < w.next) return; const now = s.t; let g = 0;
   // a long sleep is lived through in order, one event at a time
   while (g++ < 5000) { let d = null; for (const x of w.d) if (!x.show && x.next <= now && (!d || x.next < d.next)) d = x; const at = Math.min(d ? d.next : Infinity, w.newAt); if (at > now) break; s.t = Math.max(at, now - 14 * DAY); const r = dice(w);
-    if (d && d.next <= w.newAt) { turn(s, d, r); if (d.next <= s.t) d.next = Math.round(s.t + 60); } else { if (w.d.length < W.most) arrive(s, r); w.newAt = Math.round(s.t + uni(r, ...W.gap) * DAY); } }
+    if (d && d.next <= w.newAt) { turn(s, d, r); if (d.next <= s.t) d.next = Math.round(s.t + 60); } else { newcomers(s, r); w.newAt = Math.round(s.t + uni(r, ...W.gap) * DAY); } }
   s.t = now; if (w.took > 5) G.fillBoard(s); w.took = 0; // after a long stretch the board is filled again
   w.next = Math.min(w.newAt, ...w.d.filter(d => !d.show).map(d => d.next));
 }
