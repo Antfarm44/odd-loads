@@ -46,7 +46,7 @@ function decide(s) {
   const up = !s.noup && moveUp(s); if (up) return up;
   if (!s.jobs.length) { if (!s.ups.blankets && s.cash > 900) return { do: 'buy', id: 'blankets', why: 'Buying blankets to protect cargo.' }; if (!s.ups.straps && s.cash > 1400) return { do: 'buy', id: 'straps', why: 'Buying more straps.' }; if (!s.ups.chest && !s.nochest && s.cash > 2600 && G.vehSpace(V) && !G.vehSpace(V).open) return { do: 'buy', id: 'chest', why: 'Testing the freezer chest.' }; if (!s.trailer && s.veh === 'Old cargo van' && s.cash > 5200 && !G.pullNo(s, V, G.D.trailers[1])) return { do: 'trailer', id: '5x8 enclosed trailer', why: 'Adding a trailer.' }; }
   const hold = s.jobs.find(j => j.at && G.permitState(s, j) === 'waiting'); if (hold) return { do: 'permitwait', n: hold.n, why: 'Waiting for permits.' };
-  const on = s.jobs.find(j => j.at), bk = s.jobs.find(j => !j.at);
+  const on = s.jobs.find(j => j.at), bk = s.show && s.show.one ? on ? null : [...s.jobs].sort((a, b) => a.due - b.due)[0] : s.jobs.find(j => !j.at);
   if (on && !bk && s.jobs.length < 3) { const x = bestJob(s, s.city, 130, on.to); if (x && G.miles(x.from, on.to) < G.miles(s.city, on.to) + 60) return { do: 'accept', n: x.n, why: `Room for one more: ${x.title}.` }; }
   if (bk) return { do: 'drive', to: bk.from, n: bk.n, why: `Heading to the pickup in ${bk.from}.` };
   if (on) return { do: 'drive', to: on.to, n: on.n, why: `Heading to the drop-off in ${on.to}.` };
