@@ -26,7 +26,7 @@ function casting(s, q, r) {
   const X = root.WORLD; X.tick(s); const w = s.npc, [a, b] = q.n <= 3 ? W.early : W.cast, n = a + Math.floor(r() * (b - a + 1)), ids = [], last = q.recent.slice(0, 7), ready = w.d.filter(d => d.n >= Math.min(5, Math.max(1, Math.floor(s.t / 1440) - 1)));
   const weight = d => { const h = d.sh || [0, 0, 9]; return (1 + h[1] * 4 + (h[0] && h[2] <= 2 ? 1.5 : 0) + Math.min(4, d.got / 25000) + Math.max(0, d.r - 4.4) * 2) * (last.includes(d.id) ? h[1] ? 0.5 : 0.12 : 1); };
   const draw = L => { L = L.filter(d => !ids.includes(d.id)); if (!L.length) return; let x = r() * L.reduce((t, d) => t + weight(d), 0); const d = L.find(d => (x -= weight(d)) <= 0) || L[0]; ids.push(d.id); };
-  if (r() < W.brandNew && w.d.length < R.WORLD.most) { const d = X.arrive(s, r); if (d) ids.push(d.id); X.nextNew(s, r); } else if (r() < W.fresh) draw(ready.filter(d => !d.sh)); while (ids.length < n) { const k = ids.length; draw(ready); if (ids.length === k) draw(w.d); if (ids.length === k) break; }
+  if (r() < W.brandNew && w.d.length <= X.goal(s)) { const d = X.arrive(s, r); if (d) ids.push(d.id); X.nextNew(s, r); } else if (r() < W.fresh) draw(ready.filter(d => !d.sh)); while (ids.length < n) { const k = ids.length; draw(ready); if (ids.length === k) draw(w.d); if (ids.length === k) break; }
   return ids.sort(() => r() - 0.5).map(id => { const d = X.find(s, id); d.show = true; if (d.q) d.at = d.q.to; const h = d.sh || [0, 0, 0]; return { id, at: d.at, free: s.t, t0: s.t, runs: [], bill: vehOf(d.v).week, v: d.v, t: d.t || null, r: d.n >= 5 ? Math.round(d.r * 100) / 100 : 0, n: d.n, got: d.got, cdl: d.cdl || 0, sh: [...h] }; });
 }
 // their careers go on from here, with the week's money, miles and reviews in them

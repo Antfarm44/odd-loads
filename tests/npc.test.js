@@ -11,6 +11,9 @@ const D=s.npc.d,kb=JSON.stringify(s.npc).length/1e3;A(new Set(D.map(d=>d.id)).si
 {const t=JSON.parse(JSON.stringify(s));G.pass(t,900);G.pass(s,900);A.equal(JSON.stringify(t.npc),JSON.stringify(s.npc))}
 /* a long jump and an old save */
 {const t=JSON.parse(JSON.stringify(s));G.pass(t,30*1440);A(t.npc.d.every(d=>d.next>t.t));delete t.npc;G.modern(t);A.equal(t.npc.d.length,R.WORLD.first)}
+/* the number of drivers follows the plan, and a crowded older career is brought down once */
+A(D.length<=X.goal(s)+1&&D.length>=X.goal(s)-3,'close to the plan: '+D.length+' of '+X.goal(s));A.equal(X.goal({t:180*1440}),25);
+{const t=JSON.parse(JSON.stringify(s));t.t=163*1440;t.npc.d.forEach(d=>{d.next=t.t+60+d.n;d.seen=t.t;delete d.q});const r=X.dice(t.npc);while(t.npc.d.length<65)X.arrive(t,r);const best=[...t.npc.d].sort((a,b)=>b.n-a.n).slice(0,10).map(d=>d.id);delete t.npc.fit;G.modern(t);A.equal(t.npc.d.length,X.goal(t));A(best.every(id=>X.find(t,id)),'familiar people stay');A(t.npc.news.every(e=>X.find(t,e[1])||X.CAST[e[1]]));G.pass(t,20*1440);A(t.npc.d.length<=X.goal(t)+1&&t.npc.d.length>=20,'stays there: '+t.npc.d.length)}
 /* the show takes people from the world and gives them back with their week in the books */
 s.reg=true;s.totals.jobs=20;for(let i=0;i<6;i++)s.reviews.push({stars:5,who:'x',text:'',item:'Box',t:0});let back=0,first=0,size=[];
 for(let k=0;k<8;k++){s.cash=9000;if(s.shows)s.shows.next=0;A.equal(H.join(s),'');const C=s.show.cast.map(x=>x.id),was=Object.fromEntries(C.map(id=>[id,{...X.find(s,id)}]));size.push(C.length);C.forEach(id=>{A(X.find(s,id).show);was[id].sh?back++:first++});let g=0;while(s.show&&g++<900){while(H.liveLot(s))H.quit(s);G.pass(s,240)}A(!s.show);const F=s.finale;delete s.finale;

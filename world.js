@@ -36,9 +36,13 @@ function arrive(s, r, id) {
   const w = s.npc, on = new Set(w.d.map(d => d.id)), was = w.gone; let pool = IDS.filter(x => !on.has(x) && !was[x]); if (!pool.length) pool = IDS.filter(x => !on.has(x) && s.t - was[x] > W.back * DAY); id = id || any(r, pool); if (!id) return null; const again = was[id]; delete was[id];
   const d = { id, v: OLD, cash: Math.round(uni(r, ...W.cash)), owe: 0, pay: 0, n: 0, got: 0, mi: 0, r: 0, at: CAST[id].home, born: Math.round(s.t), seen: Math.round(s.t), next: Math.round(s.t + uni(r, 10, 400)), log: [] }; w.d.push(d); tell(s, d, again ? 'back' : 'new'); return d;
 }
-// one newcomer at a time, about every two weeks. When people have quit and fewer are left than the career began with, the next one comes sooner
-const nextNew = (s, r) => { s.npc.newAt = Math.round(s.t + uni(r, ...(s.npc.d.length < W.first ? W.refill : W.gap)) * DAY); };
-function leave(s, d, k) { tell(s, d, k); s.npc.d = s.npc.d.filter(x => x !== d); s.npc.gone[d.id] = Math.round(s.t); if (s.npc.d.length < W.first) s.npc.newAt = Math.min(s.npc.newAt, Math.round(s.t + W.refill[1] * DAY)); }
+// how many should be driving by now: the ones a career begins with, and one more for every 18 days. Newcomers only come while there are fewer, sooner when somebody has quit
+const goal = s => Math.min(W.most, W.first + Math.floor(s.t / DAY / W.every));
+const nextNew = (s, r) => { s.npc.newAt = Math.round(s.npc.d.length < goal(s) ? s.t + uni(r, ...W.refill) * DAY : ((Math.floor(s.t / DAY / W.every) + 1) * W.every + uni(r, 0, 5)) * DAY); };
+// careers from when newcomers came much faster are brought down once. Those on the show and those with the most deliveries stay, and the rest may turn up again later
+function thin(s) { const w = s.npc; w.fit = 1; if (w.d.length <= goal(s)) return; const F = s.finale ? s.finale.L.map(x => x.id) : [], top = d => d.show || F.includes(d.id) ? 1e9 : d.n, keep = new Set([...w.d].sort((a, b) => top(b) - top(a)).slice(0, Math.max(goal(s), w.d.filter(d => d.show).length)));
+  w.d.forEach(d => { if (!keep.has(d)) w.gone[d.id] = Math.round(s.t); }); w.d = w.d.filter(d => keep.has(d)); w.news = w.news.filter(e => !w.gone[e[1]]); nextNew(s, dice(w)); w.next = 0; }
+function leave(s, d, k) { tell(s, d, k); s.npc.d = s.npc.d.filter(x => x !== d); s.npc.gone[d.id] = Math.round(s.t); if (s.npc.d.length < goal(s)) s.npc.newAt = Math.min(s.npc.newAt, Math.round(s.t + W.refill[1] * DAY)); }
 function bills(s, d) { const days = (s.t - d.seen) / DAY; d.seen = Math.round(s.t); d.cash -= days * (W.living + V[d.v].week / 7); if (d.owe) { const p = Math.min(d.owe, days * d.pay / 7); d.cash -= p; d.owe -= p; if (d.owe < 1) { d.owe = d.pay = 0; tell(s, d, 'paid', d.v === OLD && d.t || d.v); } } }
 
 /* ---------- NPC-4: picking a job. Real listings off the player's board first, private work when nothing there suits ---------- */
@@ -75,13 +79,13 @@ function turn(s, d, r) {
 }
 
 /* ---------- NPC-5: the clock ---------- */
-function begin(s) { s.npc = { k: (s.seed * 131 + Math.floor(s.t) * 7 + 5) % 2147483648, next: 0, newAt: 0, n: 0, d: [], gone: {}, news: [] }; const w = s.npc, r = dice(w); const L = Object.keys(WANT), who = []; while (who.length < W.first) { const id = any(r, IDS.filter(x => !who.includes(x) && (who.length >= L.length * 2 || CAST[x].love === L[who.length % L.length]))); who.push(id); } who.forEach(id => arrive(s, r, id)); // a couple of people for every kind of work, then anyone
+function begin(s) { s.npc = { k: (s.seed * 131 + Math.floor(s.t) * 7 + 5) % 2147483648, next: 0, newAt: 0, n: 0, fit: 1, d: [], gone: {}, news: [] }; const w = s.npc, r = dice(w); const L = Object.keys(WANT), who = []; while (who.length < W.first) { const id = any(r, IDS.filter(x => !who.includes(x) && (who.length >= L.length * 2 || CAST[x].love === L[who.length % L.length]))); who.push(id); } who.forEach(id => arrive(s, r, id)); // a couple of people for every kind of work, then anyone
   w.news = []; nextNew(s, r); }
 function tick(s) {
-  if (!s.npc) begin(s); const w = s.npc; if (s.t < w.next) return; const now = s.t; let g = 0;
+  if (!s.npc) begin(s); const w = s.npc; if (!w.fit) thin(s); if (s.t < w.next) return; const now = s.t; let g = 0;
   // a long sleep is lived through in order, one event at a time
   while (g++ < 5000) { let d = null; for (const x of w.d) if (!x.show && x.next <= now && (!d || x.next < d.next)) d = x; const at = Math.min(d ? d.next : Infinity, w.newAt); if (at > now) break; s.t = Math.max(at, now - 14 * DAY); const r = dice(w);
-    if (d && d.next <= w.newAt) { turn(s, d, r); if (d.next <= s.t) d.next = Math.round(s.t + 60); } else { if (w.d.length < W.most) arrive(s, r); nextNew(s, r); } }
+    if (d && d.next <= w.newAt) { turn(s, d, r); if (d.next <= s.t) d.next = Math.round(s.t + 60); } else { if (w.d.length < goal(s)) arrive(s, r); nextNew(s, r); } }
   s.t = now; if (w.took > 5) G.fillBoard(s); w.took = 0; // after a long stretch the board is filled again
   w.next = Math.min(w.newAt, ...w.d.filter(d => !d.show).map(d => d.next));
 }
@@ -90,5 +94,5 @@ const where = (d, t) => root.SHOW.where({ at: d.at, runs: d.q ? [d.q] : [] }, t)
 const some = x => { const h = x.split(/ (?:of|with|from|in|for|that|and) /)[0]; return (/^(an?|the|some|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2}) /i.test(x) || /[^su]s$/.test(h) ? '' : /^(?!one|uni|use|euro)[aeiou]/i.test(x) || /^(8|11|18)/.test(x) ? 'an ' : 'a ') + x; };
 function doing(d, t) { const q = d.q, c = x => x.slice(0, -4); if (!q) return `Taking a break in ${c(d.at)}`; if (t < q.t0) return `Getting ready in ${c(d.at)}`; if (t < q.pick) return q.from0 === q.from ? `Loading in ${c(q.from)}` : `Driving to ${c(q.from)} for a pickup`; return `Hauling ${some(q.low)} to ${c(q.to)}`; }
 const story = (d, t) => { const L = d.log.slice(); if (d.q && d.q.bad && t >= d.q.bad[0]) L.unshift([d.q.bad[0], 'x', d.q.bad[1]]); return L; };
-root.WORLD = { CAST, tick, find, where, doing, story, word, ladder, nextRig, stage, rigsOf, arrive, nextNew, tell, dice, some, V, T };
+root.WORLD = { CAST, tick, find, where, doing, story, word, ladder, nextRig, stage, rigsOf, arrive, nextNew, goal, tell, dice, some, V, T };
 })(typeof window !== 'undefined' ? window : globalThis);
