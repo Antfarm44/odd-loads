@@ -27,11 +27,13 @@ function ahead(s, week) {
 }
 // one try a week in each career
 const sharedNo = (s, week) => s.shows && s.shows.shared && s.shows.shared.week === week ? 'You have already played this shared week' : '';
+// everybody starts the week rested: full energy, and all legal driving hours available. Once a show. Weeks begun before v0.20.3 get it when the career is opened (modern in engine.js)
+function refresh(s) { if (!s.show || s.show.rested) return; s.show.rested = 1; s.energy = 100; s.drove = 0; s.naps = 0; G.log(s, 'SHOW-13', 'Fully rested for Haul or Nothing, with all your legal driving hours'); }
 function join(s, week) {
   const no = joinNo(s) || (week ? sharedNo(s, week) : ''); if (no) return no; const q = s.shows = s.shows || { n: 0, wins: 0, met: {}, recent: [], hist: [] }, r = G.rng(s.seed * 31 + Math.floor(s.t) + q.n * 7717); r(); q.n++;
   const cast = casting(s, q, r), ids = cast.map(c => c.id); q.recent = [...ids, ...q.recent].slice(0, 25);
   s.show = { one: 1, n: q.n, t0: s.t, end: s.t + W.days * 1440, k: Math.floor(r() * 1e9), next: 0, live: false, lots: [], side: [], sided: 0, sideAt: 0, led: {}, done: [], news: [], cash0: s.cash, intro: true, cast, ...(week ? { week } : {}) };
-  G.log(s, 'SHOW-1', `Joined Haul or Nothing number ${q.n} against ${ids.map(id => CAST[id].name).join(', ')}`); tick(s); return '';
+  G.log(s, 'SHOW-1', `Joined Haul or Nothing number ${q.n} against ${ids.map(id => CAST[id].name).join(', ')}`); refresh(s); tick(s); return '';
 }
 // who gets the call: drivers from the living world, as they are today. Good records and past winners come up more, with first-timers mixed in.
 // The number of rivals is all over the place in the first shows and then settles
@@ -253,5 +255,5 @@ function finish(s) {
   if (S.week) { q.shared = { week: S.week, net: L[rank - 1].net, rank, of: L.length }; s.finale.week = S.week; } s.show = null; home(s, S, L); if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
   if (prize) G.cash(s, prize, 'SHOW-9', `Haul or Nothing prize, place ${rank}`); G.log(s, 'SHOW-9', `Finished ${rank} of ${L.length} with $${L[rank - 1].net} profit`); G.fillBoard(s);
 }
-root.SHOW = { ahead, sharedNo, cityList, CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, stepOf, nextBid, winBid, fav, bid, start, run: run1, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
+root.SHOW = { refresh, ahead, sharedNo, cityList, CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, stepOf, nextBid, winBid, fav, bid, start, run: run1, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
 })(typeof window !== 'undefined' ? window : globalThis);
