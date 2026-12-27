@@ -37,8 +37,8 @@ const R = {
   MON: { start: 1500, loan: 1000, repay: 1150, loanBelow: 300, oddPay: 120, oddHours: 8, repairPerPoint: 45 },
   // Odd Loads subscriptions. Plus judges one job at a time; Premium does everything Plus does and searches the whole board
   SUBS: { plus: { name: 'Odd Loads Plus', week: 175, rank: 1 }, premium: { name: 'Odd Loads Premium', week: 450, rank: 2 } }, plusJobs: 8, wayMiles: 100,
-  // Your company. seat = the weekly price of a driver on the business account, with Odd Loads Plus and Road Club for them. prem = their Premium on top. gain = what each benefit adds to a driver's profit, as measured by co.test.js
-  CO: { jobs: 25, rating: 4.3, fee: 2500, cuts: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35], bonus: [0, 500, 1500, 4000], seat: 150, prem: 300, gain: { fuel: 0.03, seat: 0.08, prem: 0.18 }, pride: 0.14, back: 60, own: 40000, fuel: 0.9, look: [1.3, 2],
+  // Your company. Every driver gets Road Club Platinum (club, a week) and the same Odd Loads plan as you (sub, by plan: Plus, then Premium). gain = what each benefit adds to a driver's profit, as measured by co.test.js
+  CO: { jobs: 25, rating: 4.3, fee: 2500, cuts: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35], bonus: [0, 500, 1500, 4000], club: 150, sub: [0, 150, 300], rate: 1.08, keep: 0.03, gain: { rate: 0.11, fuel: 0.03, seat: 0.08, prem: 0.18 }, pride: 0.14, back: 60, own: 40000, fuel: 0.9, look: [1.3, 2],
     office: [{ name: 'Kitchen table', most: 2, price: 0, week: 0 }, { name: 'Small office', most: 4, price: 6000, week: 500 }, { name: 'Dispatch office', most: 8, price: 30000, week: 1800 }] },
   FUELSTOP: [5, 10], // minutes, picked at random
   FUELAT: [0, 50, 100, 150, 200], // miles of range left at which it can stop for fuel by itself
