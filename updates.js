@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.14.4', when: 'December 27, 2026', items: ['The vehicles in the Shop now include the one you own, marked Yours, so you can compare it with the rest. Tap it for its details and trade-in value, or tap any other vehicle to see the two side by side', 'While you drive a rental, the Shop still compares with the vehicle you own'] },
   { v: '0.14.3', when: 'December 26, 2026', items: ['New drivers now arrive one at a time, about every two weeks, so you get to know the people on your map'] },
   { v: '0.14.2', when: 'December 26, 2026', items: ['New careers open with a smaller group of drivers. Newcomers turn up by themselves or in twos and threes, and mostly once the people already on the road have found their feet', 'Many more characters to meet, on the map and on Haul or Nothing', 'Drivers already in your career stay, and new ones now arrive more slowly'] },
   { v: '0.14.1', when: 'December 26, 2026', items: ['The leaderboard now includes the computer drivers in your career, so there is always somebody to chase. Untick Include computer drivers to see real players only'] },
