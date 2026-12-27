@@ -10,6 +10,23 @@ function bestJob(s, from, near, toward) {
     if (G.myCost(s, j) + (pp ? pp.cost : 0) > s.cash - 120) continue; const net = j.pay - G.myCost(s, j) - (pp ? pp.cost : 0) - all * (0.12 + G.fuelPrice(s.city, G.veh(s).fuel, s.t) / (G.mpg(s) * 0.9)), v = net / (hrs * 1.7 + 2 + (pp ? Math.max(0, pp.wait * 24 - dead / 62 * 1.7) + hrs * 0.7 : 0)); if (net > 40 && v > bs) { bs = v; b = j; } }
   return b;
 }
+// moving up, the way a driven computer driver would: the next rig on this list once there is money for it and for a few weeks of bills
+const PATH = [['Old cargo van', ''], ['Old cargo van', '5x8 enclosed trailer'], ['16-foot box truck', ''], ['26-foot box truck', ''], ['Day cab tractor', '53-foot dry van semi-trailer'], ['Sleeper tractor', '53-foot dry van semi-trailer']];
+const veh = n => G.D.vehicles.find(v => v.name === n), trl = n => G.D.trailers.find(t => t.name === n), costs = x => veh(x[0]).price + (x[1] ? trl(x[1]).price : 0);
+function moveUp(s) {
+  if (s.show || s.rent || s.trip || s.jobs.length || G.isNew(s)) return null; const have = [s.veh, s.trailer || ''], i = PATH.findIndex(x => x[0] === have[0] && x[1] === have[1]);
+  // the truck is there and only its trailer is missing
+  if (i < 0) { const x = PATH.find(x => x[0] === have[0] && x[1]); if (x && s.trailer) return { do: 'selltr', why: 'Selling the old trailer.' }; if (x) return s.cash > trl(x[1]).price + 300 ? { do: 'trailer', id: x[1], why: `Buying a ${x[1]}.` } : null; }
+  // one loan at a time, and the best one there is money for
+  if (s.note) { const all = s.note.bal + s.note.late; return s.cash > all + 1500 + veh(s.veh).week * 3 ? { do: 'paynote', why: 'Paying off the vehicle loan.' } : null; }
+  for (const x of PATH.filter(x => x[0] !== s.veh && costs(x) > costs(have) * 1.1).reverse()) { const m = offer(s, x); if (m) return m; } return null;
+}
+function offer(s, x) {
+  const V = veh(x[0]), T = x[1] ? trl(x[1]) : null, law = G.rigLaw(V, T), extra = (T ? T.price : 0) - (s.trailer ? trl(s.trailer).price * 0.6 : 0), school = law === 2 && !s.cdl ? G.R.LAW.cdl.price : 0, weekly = s.totals.earned / Math.max(1, s.t / 10080); if (law && !s.reg) return null;
+  for (const fin of [false, true]) { if (fin && G.credit(s).apr === null) continue; const q = G.quote(s, x[0], fin ? 'min' : 0, 52), keep = 900 + V.week * 2 + q.pay * 3; if (s.cash < q.cash + extra + school + keep || fin && q.pay + V.week > weekly * 0.35) continue;
+    if (school) return G.cdlNo && G.cdlNo(s) ? null : { do: 'cdl', why: 'Getting a commercial license for the next truck.' }; if (s.trailer) return { do: 'selltr', why: 'Selling the old trailer before moving up.' }; return { do: 'veh', id: x[0], fin, why: `Moving up to a ${x[0]}.` }; }
+  return null;
+}
 function decide(s) {
   const V = G.veh(s);
   if (s.ev) { const E = G.EV[s.ev.id]; return { do: 'event', i: safest(s, G.evOpts(s)), why: `Road event: ${E.name}. Taking the safest option.` }; }
@@ -26,7 +43,8 @@ function decide(s) {
   if (s.energy < 45) return { do: 'sleep', kind: bedFor(), full: hl !== null && hl < 5, why: 'Resting before the next job.' };
   if (s.loan && s.cash > s.loan + 700) return { do: 'payloan', why: 'Paying back the loan.' };
   if (s.cond < 60 && s.cash > 600) return { do: 'repair', why: 'The van needs work.' };
-  if (!s.jobs.length) { if (!s.ups.blankets && s.cash > 900) return { do: 'buy', id: 'blankets', why: 'Buying blankets to protect cargo.' }; if (!s.ups.straps && s.cash > 1400) return { do: 'buy', id: 'straps', why: 'Buying more straps.' }; if (!s.ups.chest && !s.nochest && s.cash > 2600 && G.vehSpace(V) && !G.vehSpace(V).open) return { do: 'buy', id: 'chest', why: 'Testing the freezer chest.' }; if (!s.trailer && s.cash > 5200 && !G.pullNo(s, V, G.D.trailers[1])) return { do: 'trailer', id: '5x8 enclosed trailer', why: 'Adding a trailer.' }; }
+  const up = !s.noup && moveUp(s); if (up) return up;
+  if (!s.jobs.length) { if (!s.ups.blankets && s.cash > 900) return { do: 'buy', id: 'blankets', why: 'Buying blankets to protect cargo.' }; if (!s.ups.straps && s.cash > 1400) return { do: 'buy', id: 'straps', why: 'Buying more straps.' }; if (!s.ups.chest && !s.nochest && s.cash > 2600 && G.vehSpace(V) && !G.vehSpace(V).open) return { do: 'buy', id: 'chest', why: 'Testing the freezer chest.' }; if (!s.trailer && s.veh === 'Old cargo van' && s.cash > 5200 && !G.pullNo(s, V, G.D.trailers[1])) return { do: 'trailer', id: '5x8 enclosed trailer', why: 'Adding a trailer.' }; }
   const hold = s.jobs.find(j => j.at && G.permitState(s, j) === 'waiting'); if (hold) return { do: 'permitwait', n: hold.n, why: 'Waiting for permits.' };
   const on = s.jobs.find(j => j.at), bk = s.jobs.find(j => !j.at);
   if (on && !bk && s.jobs.length < 3) { const x = bestJob(s, s.city, 130, on.to); if (x && G.miles(x.from, on.to) < G.miles(s.city, on.to) + 60) return { do: 'accept', n: x.n, why: `Room for one more: ${x.title}.` }; }

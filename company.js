@@ -30,11 +30,11 @@ const weekly = (s, d) => Math.max(150, d.wk !== undefined ? d.wk : d.got * 0.65 
 const insure = d => X.V[d.v].week / 2, bigOf = (d, k) => (0.012 + (1 - X.CAST[d.id].k) * 0.03) * 1200 * (0.7 + X.stage(d) * 0.5) * k;
 // each part as a share of their profit
 function gains(s, d, p) {
-  const w = weekly(s, d), fresh = clamp(1 - d.n / 60, 0, 1), P = k => p.includes(k); if (d.co && !s.co.on) return { name: 0, rate: 0, fuel: 0, seat: 0, prem: 0, ins: 0, fix: 0 };
+  const w = weekly(s, d), fresh = clamp(1 - d.n / 100, 0, 1), P = k => p.includes(k); if (d.co && !s.co.on) return { name: 0, rate: 0, fuel: 0, seat: 0, prem: 0, ins: 0, fix: 0 };
   return { name: fresh * (G.rating(s) >= 4.5 ? 0.08 : 0.04), rate: C.gain.rate, fuel: C.gain.fuel, seat: C.gain.seat, prem: plan(s) > 1 ? C.gain.prem : 0, ins: P('i') ? Math.min(0.12, insure(d) / w) : 0, fix: P('f') ? Math.min(0.08, bigOf(d, 3) / w) : 0 };
 }
 const pride = d => hash(d.id) * C.pride + (!X.nextRig(d) && !d.owe && d.cash > 30000 ? 0.05 : 0);
-const need = d => 0.15 * clamp(1 - d.n / 120, 0, 1) + (d.cash < 1500 || d.owe > d.cash * 2 ? 0.05 : 0);
+const need = d => 0.15 * clamp(1 - d.n / 200, 0, 1) + (d.cash < 1500 || d.owe > d.cash * 2 ? 0.05 : 0);
 // the biggest share they would agree to. More benefits, a bonus, or a shaky start raise it. Experience and money in the bank lower it
 function limit(s, d, p, bonus) { const g = Object.values(gains(s, d, p)).reduce((a, x) => a + x, 0); return Math.max(0, g - C.keep) / (1 + g) + need(d) - pride(d) + Math.min(0.08, (bonus || 0) / (weekly(s, d) * 10)); }
 const most = (s, d, p, bonus) => C.cuts.filter(c => c <= limit(s, d, p, bonus) + 1e-9).pop() || 0;
@@ -43,7 +43,7 @@ function deal(s, d, cut, p) { const g = gains(s, d, p), up = 1 + g.name + g.rate
 
 /* ---------- CO-3: who is looking, hiring and changing terms ---------- */
 // about one in four never want a boss. The rest look for a company some weeks, more often when things are tight
-const looking = (s, d) => !d.co && !d.show && d.n >= 3 && !(d.ex && s.t - d.ex < C.back * DAY) && hash(d.id + 'x') > 0.25 && hash(d.id + Math.floor(s.t / WEEK)) < 0.35 + need(d) * 1.6 && most(s, d, 'if', 0) > 0;
+const looking = (s, d) => !d.co && !d.b && !X.crew(s, d.id).length && !d.show && d.n >= 3 && !(d.ex && s.t - d.ex < C.back * DAY) && hash(d.id + 'x') > 0.25 && hash(d.id + Math.floor(s.t / WEEK)) < 0.35 + need(d) * 1.6 && most(s, d, 'if', 0) > 0;
 const pool = s => s.npc ? s.npc.d.filter(d => looking(s, d)) : [];
 function offer(s, id, cut, p, bonus) {
   const d = X.find(s, id); if (!s.co) return 'Start a company first'; p = [...'if'].filter(k => p.includes(k)).join(''); if (!d) return 'They are not driving any more'; if (!C.cuts.includes(cut)) return 'Pick a share'; const name = X.CAST[id].name.split(' ')[0];

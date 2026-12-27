@@ -42,7 +42,7 @@ function casting(s, q, r) {
 }
 // their careers go on from here, with the week's money, miles and reviews in them
 function home(s, S, L) {
-  const X = root.WORLD; if (!s.npc) return; S.cast.forEach(c => { const d = X.find(s, c.id); if (!d || !d.show) return; delete d.show; const i = L.findIndex(x => x.id === c.id), won = i ? 0 : 1, had = c.runs.length, prize = had ? W.prize[i] || 0 : 0; if (d.q) { d.cash += d.q.net; d.n++; d.got += d.q.pay; delete d.q; }
+  const X = root.WORLD; if (!s.npc) return; S.cast.forEach(c => { const d = X.find(s, c.id); if (!d || !d.show) return; delete d.show; const i = L.findIndex(x => x.id === c.id), won = i ? 0 : 1, had = c.runs.length, prize = had ? W.prize[i] || 0 : 0; if (d.q) { const l = X.results(d, X.dice(s.npc)), n = X.net(d, l); d.cash += n; X.book(d, l); delete d.q; }
     d.cash = Math.round(d.cash + L[i].net + prize); c.runs.forEach(q => { d.n++; d.got += Math.max(0, Math.round(q.pay - q.cut - q.hit)); d.mi += Math.round(q.dead + q.mi); const st = clamp(5 - q.late - (q.hit ? 2 : 0), 1, 5); d.r = Math.round((d.r + (st - d.r) * Math.max(1 / d.n, 0.05)) * 1000) / 1000; });
     d.at = c.at; d.seen = Math.round(s.t); const h = d.sh || [0, 0, 99]; d.sh = [h[0] + 1, h[1] + won, Math.min(h[2], i + 1)]; d.next = Math.round(Math.max(s.t, c.free) + 60 + i * 45); s.npc.next = 0; X.tell(s, d, 'show', won ? 'Won Haul or Nothing' : `Came ${i + 1}${['', 'st', 'nd', 'rd'][i + 1] || 'th'} on Haul or Nothing`); });
 }

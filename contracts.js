@@ -43,14 +43,14 @@ function again(s, r, q) {
 // a business that has heard about you, or about one of your drivers
 function fresh(s, r) {
   const T = team(s).filter(d => !d.show && !book(s).list.some(k => k.run === d.id)), d = T.length && r() < C.forTeam ? any(r, T) : null, at = d ? d.at : G.here(s), st = Math.min(4, d ? root.WORLD.stage(d) : G.rigStage(s));
-  for (let i = 0; i < 900; i++) { const j = G.makeJob(1 + Math.floor(r() * 1e8), s.seed + 89, Math.max(1, st - (r() < 0.2 ? 1 : 0)), s.t); if (!good(j) || !biz(j) || miles(at, j.from) > C.near || (d ? G.permitOf(s, j) || !driverFit(d, j) : !youFit(s, j))) continue; return contract(s, r, j, d ? 'team' : 'heard', d ? d.id : undefined); }
+  for (let i = 0; i < 900; i++) { const j = G.makeJob(1 + Math.floor(r() * 1e8), s.seed + 89, Math.max(1, st - (r() < 0.2 ? 1 : 0)), s.t); if (!good(j) || !biz(j) || miles(at, j.from) > C.near || (d ? G.permitOf(s, j) || !driverFit(d, j) || !root.WAYS.okay(d.id, j) : !youFit(s, j))) continue; return contract(s, r, j, d ? 'team' : 'heard', d ? d.id : undefined); }
   return null;
 }
 
 /* ---------- CON-2: taking them on ---------- */
 const mine = s => book(s).list.filter(c => c.run === 'you').length;
 // who could run it: you, and hired drivers whose rig fits and who have no contract yet
-const runners = (s, j, but) => [...(youFit(s, j) && (but === 'you' || mine(s) < C.most) ? ['you'] : []), ...team(s).filter(d => driverFit(d, j) && !(d.co.bye) && (d.id === but || !book(s).list.some(c => c.run === d.id))).map(d => d.id)];
+const runners = (s, j, but) => [...(youFit(s, j) && (but === 'you' || mine(s) < C.most) ? ['you'] : []), ...team(s).filter(d => driverFit(d, j) && root.WAYS.okay(d.id, j) && !(d.co.bye) && (d.id === but || !book(s).list.some(c => c.run === d.id))).map(d => d.id)];
 // how one load pays a hired driver against what they usually make in the same time. Above 1 is better than usual
 function suits(s, j, pay, id) { const d = driver(s, id); if (!d) return 0; const q = root.WORLD.rigsOf(d).filter(q => q && G.goesOn(shape(j), q)).pop(); if (!q) return 0; const mi = j.mi + 150, h = mi / (60 * root.WORLD.CAST[id].s), days = (h + 8 * Math.floor(h / 11) + 10) / 24; return (pay - mi / q.mpg * G.fuelPrice(j.from, q.v.fuel, s.t)) / Math.max(20, root.COMPANY.weekly(s, d) / 7 * days); }
 const offerOf = (s, id) => book(s).offers.find(o => o.id === id), find = (s, id) => book(s).list.find(c => c.id === id);
