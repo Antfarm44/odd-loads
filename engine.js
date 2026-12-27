@@ -266,7 +266,7 @@ function fillBoard(s, first) {
     if (skip < 5 && (many[kOf(j)] >= caps[need] || spot[kOf(j) + j.from])) { skip++; held = need; continue; } skip = held = 0; s.board.push(b); many[kOf(j)] = (many[kOf(j)] || 0) + 1; spot[kOf(j) + j.from] = 1; }
   s.fillAt = Math.round(s.t); fillRare(s);
 }
-// JOB-9: a listing stays up until some driver takes it. The better it pays for the hours, the sooner that is. When nobody wants it the
+// JOB-2: a listing stays up until some driver takes it. The better it pays for the hours, the sooner that is. When nobody wants it the
 // customer may raise the pay now and then, and in the end gives up. All of it follows from the job number, so nothing extra is saved.
 // Gives the price changes as [time, new pay], when it goes, and whether somebody took it
 const worthOf = (j, pay) => { const mi = j.mi + (j.need < 3 ? 60 : 100); return (pay - j.yours - mi * j.burn) / (mi / 60 + 2.5) / R.LIFE.rate[j.need]; };
