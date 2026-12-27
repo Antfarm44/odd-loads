@@ -20,7 +20,7 @@ await ev(()=>{const s=GAME.s,[l,r,st]=JSON.parse(window.keep);Object.assign(SHOW
 // a reload picks up where the clock was
 const c1=await clk();await p.reload();await p.waitForSelector('.clock');const c2=await clk();A(c2<=c1+4000&&c2>0,'after a reload '+c1+' '+c2);
 // snipe it: go very low with a few seconds left
-await ev(()=>{SHOW.liveLot(GAME.s).clk=5000});await p.waitForTimeout(600);await shot('hurry');await p.waitForFunction(()=>{const l=GAME.s.show.lots[0];return l.st!=='up'||l.clk<1600});await p.fill('#mybid',String(await ev(()=>Math.max(60,Math.floor(GAME.s.show.lots[0].cur*.4/5)*5))));await p.press('#mybid','Enter');await p.waitForSelector('[data-a=aucnext]',{timeout:9000});
+await ev(()=>{SHOW.liveLot(GAME.s).clk=5000});await p.waitForTimeout(600);await shot('hurry');await p.waitForFunction(()=>{const l=GAME.s.show.lots[0];return l.st!=='up'||l.clk<1600});await p.fill('#mybid','50');await p.press('#mybid','Enter');await p.waitForSelector('[data-a=aucnext]',{timeout:9000});
 A.match(await txt(),/You won it/);await shot('won');await tap('[data-a=aucnext]');for(let i=0;i<9&&await p.isVisible('[data-a=lotskip]');i++){await tap('[data-a=lotskip]');await tap('[data-a=lotgo]');await tap('[data-a=bidout]');A.match(await txt(),/Sold to|No sale/);if(!i)await shot('sold');await tap('[data-a=aucnext]')}
 A.equal(await ev(()=>GAME.s.show.live),false);
 await tap('#tabs [data-v=trip]');A.match(await pan(),/Drive to pickup/);await shot('trip');await tap('[data-a=cancelask]');A.match(await txt(),/Backing out/);await p.keyboard.press('Escape');

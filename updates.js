@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.20.4', when: 'December 27, 2026', items: ['When a job does not fit, the reason is now about your trailer if you have one, instead of the bed of your pickup. It also says when something is too tall and has to stay upright'] },
   { v: '0.20.3', when: 'December 27, 2026', items: ['Joining Haul or Nothing now sets your energy to 100% and gives you all your legal driving hours back. If you are already in the middle of a week, you get this once, as soon as you refresh'] },
   { v: '0.20.2', when: 'December 27, 2026', items: ['Road Club calls now all refill on the same day, every 28 days. Your plan shows the day'] },
   { v: '0.20.1', when: 'December 27, 2026', items: ['Haul or Nothing: ratings count again. The lowest bid still usually wins, but in a close one the customer can pick somebody with a better rating. The auction shows who is winning at every moment, so you can answer it before the clock runs out', 'The showcase tells you when a customer cares a lot about ratings', 'Road Club: you now see the day your next call comes back. Each call returns 28 days after you use it'] },
