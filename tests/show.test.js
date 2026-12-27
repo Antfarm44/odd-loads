@@ -1,6 +1,6 @@
 // Haul or Nothing and rentals: money, rules, and whole weeks played by a simple driver. node show.test.js [weeks]
 const c=require('./load.js'),A=require('assert'),G=c.G,H=c.SHOW,R=G.R,N=+process.argv[2]||16;
-const mk=(seed,o={})=>{const s=G.start('x','Kansas City, MO',seed);Object.assign(s,{cash:6000,reg:true,t:6000},o);s.totals.jobs=12;for(let i=0;i<6;i++)s.reviews.push({stars:5,who:'x',text:'',item:'Box',t:0});return s};
+const mk=(seed,o={})=>{const s=G.start('x','Kansas City, MO',seed);Object.assign(s,{cash:6000,reg:true,t:6000},o);c.WORLD.tick(s);s.totals.jobs=12;for(let i=0;i<6;i++)s.reviews.push({stars:5,who:'x',text:'',item:'Box',t:0});return s};
 /* rentals in everyday play */
 {const s=mk(5);s.ups.tires=true;const c0=s.cash;A.equal(G.rentVeh(s,'16-foot box truck'),'');A.equal(s.veh,'16-foot box truck');A(!s.ups.tires,'fitted gear stays behind');const d=G.dayRate(s,G.D.vehicles.find(v=>v.name==='16-foot box truck'));A.equal(c0-s.cash,d);G.pass(s,3*1440+5);A.equal(Math.round(c0-s.cash)>=4*d,true,'a day charge every 24 hours');
  A.match(G.swapNo(s,'Half-ton pickup'),/Return/);A.match(G.rentNo(s,'26-foot box truck'),/Return/);const wk=G.veh(G.ownNow(s)).name;A.equal(wk,'Old cargo van');
@@ -12,7 +12,7 @@ const mk=(seed,o={})=>{const s=G.start('x','Kansas City, MO',seed);Object.assign
  // the lender cannot take a rental, and gets the right vehicle afterwards
  const q=mk(8,{veh:'High-roof cargo van'});q.note={bal:9000,late:0,pay:200,apr:.1,due:1e9,miss:3,repo:true};G.rentVeh(q,'16-foot box truck');G.takeBack(q);A.equal(q.veh,'16-foot box truck');G.giveBack(q);A.equal(q.veh,'Minivan, high mileage')}
 /* joining */
-{const s=mk(9);s.totals.jobs=2;A.match(H.joinNo(s),/finished deliveries/);s.totals.jobs=12;s.cash=100;A.match(H.joinNo(s),/at least/);s.cash=5000;A.equal(H.join(s),'');A(s.show.live);A.equal(s.show.cast.length,5);A.equal(new Set(s.show.cast.map(x=>x.id)).size,5);A.match(G.accept(s,s.board[0][0]),/closed/);
+{const s=mk(9);s.totals.jobs=2;A.match(H.joinNo(s),/finished deliveries/);s.totals.jobs=12;s.cash=100;A.match(H.joinNo(s),/at least/);s.cash=5000;A.equal(H.join(s),'');A(s.show.live);{const n=s.show.cast.length;A(n>=2&&n<=7);A.equal(new Set(s.show.cast.map(x=>x.id)).size,n);A(s.show.intro)}A.match(G.accept(s,s.board[0][0]),/closed/);
  const l=H.liveLot(s);A.match(H.bid(s,l.open+500),/go down/);A.match(H.bid(s,'abc'),/Enter/);A.equal(H.bid(s,H.nextBid(l)),'');A(l.last.you);A.equal(s.cash,5000,'bidding is free');while(H.liveLot(s))H.quit(s);A(!s.show.live);
  const j=JSON.stringify(s);A(j.length<700000);const t=JSON.parse(j);A.deepEqual(JSON.stringify(H.board(t)),JSON.stringify(H.board(s)),'a saved week loads the same')}
 /* whole weeks. Bids a fair price, rents what it needs, drives legally */
@@ -27,8 +27,9 @@ for(let i=0;i<N;i++){const s=mk(100+i*7,{t:6000+i*500,cdl:i%4===3});const cash0=
   if(!j.at&&s.city!==j.from)drive(s,j.from,j);if(!s.show)break;if(s.jobs[0]!==j)continue;if(!j.at&&s.city!==j.from)continue;j.tdone=true;G.measure(s,j);if(['missing','wrong'].includes(G.permitState(s,j)))G.getPermit(s,j);
   if(!j.at&&!load(s,j)){if(!G.fitsRig(s,j).ok&&j.wrong&&!j.again){j.again=1;continue}G.cantFit(s,j);stat.fail++;continue}if(G.permitState(s,j)==='waiting')G.waitPermit(s,j);if(!s.show)break;
   if(j.from!==j.to){drive(s,j.to,j);if(!s.show)break;if(s.city!==j.to)continue}else j.arr=true;j.tdone=true;const I=G.inspect(s,j);if(I.late)stat.late++;G.settle(s,j);if(!s.jobs.length)stat.done++;if(s.rent&&!s.jobs.length&&s.show)G.giveBack(s);if(s.show&&s.show.live)auction(s)}
- A(!s.show,'the week ended');const F=s.finale,me=F.L.find(x=>x.id==='you');A.equal(F.L.length,6);A(F.L.every((x,k)=>!k||F.L[k-1].net>=x.net));A(F.L.every(x=>x.net===Math.round(Object.values(x.led).reduce((a,b)=>a+b,0))));A(me.led.pay===undefined||Number.isFinite(me.net));
- if(!F.rented&&!F.left&&!s.loan)A.equal(Math.round(s.cash-cash0-F.prize),me.net,'profit matches the money, seed '+i+' '+JSON.stringify(me.led));A.equal(s.shows.n,1);A(s.shows.next>s.t);res.push([F.rank,me.net,F.L[0].net,me.lots])}
+ A(!s.show,'the week ended');const F=s.finale,me=F.L.find(x=>x.id==='you');A(F.L.every((x,k)=>!k||F.L[k-1].net>=x.net));A(F.L.every(x=>x.net===Math.round(Object.values(x.led).reduce((a,b)=>a+b,0))));A(me.led.pay===undefined||Number.isFinite(me.net));
+ const spent=s.log.slice(s.log.map(l=>l[1]).lastIndexOf('SHOW-9')+1).some(l=>/\$/.test(l[2])); // a week can end halfway through a stop that costs money
+ if(!F.rented&&!F.left&&!s.loan&&!spent)A.equal(Math.round(s.cash-cash0-F.prize),me.net,'profit matches the money, seed '+i+' '+JSON.stringify(me.led));A.equal(s.shows.n,1);A(s.shows.next>s.t);res.push([F.rank,me.net,F.L[0].net,me.lots])}
 /* a much later season keeps drawing new faces */
-{const s=mk(77,{cash:1e6}),seen=new Set();for(let i=0;i<9;i++){s.shows&&(s.shows.next=0);s.jobs=[];A.equal(H.join(s),'');s.show.cast.forEach(x=>seen.add(x.id));H.finish(s);delete s.finale}A(seen.size>=30,'only '+seen.size)}
+{const s=mk(77,{cash:1e6}),seen=new Set();for(let i=0;i<9;i++){s.shows&&(s.shows.next=0);s.jobs=[];A.equal(H.join(s),'');s.show.cast.forEach(x=>seen.add(x.id));H.finish(s);delete s.finale}A(seen.size>=14,'only '+seen.size)}
 console.log(`rentals and the show: pass. ${N} weeks: won ${won} lots with ${bids} bids, delivered ${stat.done}, late ${stat.late}, gave up ${stat.fail}, side jobs ${stat.side}`);console.log('rank, my profit, best profit, lots:',res.map(r=>r.join('/')).join('  '));

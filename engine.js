@@ -21,7 +21,7 @@ const R = {
   CAP: { driver: 200, hardStop: 1.2, bands: [[0.7, 1, 1], [0.9, 1.5, 1], [1, 2.5, 1.5], [Infinity, 5, 3]] }, // up to, wear x, breakdown x
   JOB: { board: 700, same: 4, made: 0.6, mix: { 1: [62, 21, 11, 4, 2], 2: [40, 37, 15, 5, 3], 3: [24, 22, 38, 11, 5], 4: [13, 11, 20, 44, 12], 5: [9, 9, 14, 30, 38] }, cheap: [10000, 0.5], covered: 1.25, maxBooked: 6, latePerDay: 0.10, lateMax: 0.5 },
   // The game show, Haul or Nothing. front = share of the bid paid at pickup, late = taken off a day, quit = charged for backing out of a load you won
-  SHOW: { days: 7, gap: 7, cast: 5, rounds: [[0, 3], [30, 3], [66, 2]], front: 0.35, late: 0.2, lateMax: 0.6, quit: 0.25, side: 0.72, near: 170, cash: 500, jobs: 5, stars: 0.12, prize: [3000, 1000] },
+  SHOW: { days: 7, gap: 7, early: [2, 7], cast: [4, 6], fresh: 0.45, brandNew: 0.2, rounds: [[0, 3], [30, 3], [66, 2]], front: 0.35, late: 0.2, lateMax: 0.6, quit: 0.25, side: 0.72, near: 170, cash: 500, jobs: 5, stars: 0.12, prize: [3000, 1000] },
   WL: { drivePay: 0.75, minPay: 20, fairX: 1.25 },
   DMG: { bumpPerMile: 0.0011, frag: [0, 0.4, 0.7, 1, 1.6, 2.4], straps: 0.85, loud: 2.5 },
   // Protecting cargo. x = knocks compared with no wrapping, min = minutes to put it on, price = one sheet, roll or panel. feet = square feet one of those covers
@@ -42,6 +42,8 @@ const R = {
     apr: [[4.7, 0.075], [4.4, 0.11], [4, 0.15], [3.5, 0.2]], // your rating works like a credit score: lowest rating, then yearly interest
     lot: { 'Minivan, high mileage': [78, 139000], 'Retired church bus': [76, 164000], 'Midsize pickup': [94, 42000], 'Half-ton pickup': [93, 51000], 'High-roof cargo van': [94, 38000], 'Refrigerated cargo van': [93, 45000], 'Three-quarter-ton diesel pickup': [92, 68000], 'One-ton dually': [93, 61000], '16-foot box truck': [88, 98000], '18-foot refrigerated box truck': [90, 87000], '26-foot box truck': [87, 124000], 'Medium-duty flatbed truck': [90, 92000], 'Day cab tractor': [84, 412000], 'Sleeper tractor': [91, 268000], 'Heavy-haul tractor': [94, 121000], 'Electric self-driving semi': [100, 900] } },
   // Licenses. A rig is judged by what it is rated for, not by what is on it. over = combined rating in pounds
+  // the other drivers: how many at the start and at most, days between arrivals, starting cash, living costs a day, days before somebody who quit may return, listings looked at, miles that count as near you and how many listings are left there
+  WORLD: { first: 24, most: 200, gap: [0.3, 1.1], cash: [900, 1900], living: 48, trade: 0.5, interest: 1.12, weeks: 52, broke: 500, back: 60, look: 100, near: 160, leave: 25 },
   LAW: { reg: { name: 'Federal registration', price: 300, days: [3, 7], over: 10000 }, cdl: { name: 'Commercial license', price: 4500, jobs: 10, rating: 4, days: 3, over: 26000, trailer: 10000 }, hours: 11, rest: 10, hoursFine: 450, overFine: 650 },
   // Permits for oversize loads: limits in inches and pounds, pilot car over this width, cost per mile, daylight hours, fine without one, and chance of being caught per 1,000 miles
   PMT: { wide: 102, tall: 162, heavy: 80000, pilot: 144, pilotMile: 2.25, pilotMin: 350, dawn: 6, dusk: 20, fine: 1500, catch: 2.2 },
@@ -169,6 +171,7 @@ function rareOf(id) {
 function gearFor(wt, L, hand) { if (hand === 'R') return wt > 15000 ? 'Drives itself on' : wt > 1500 ? 'Electric winch' : 'Loading ramps'; return wt <= 75 ? 'Your own two hands' : wt <= 300 ? 'Hand dolly' : wt <= 700 && L <= 130 ? 'Appliance dolly' : wt <= 5000 ? 'Warehouse forklift' : wt <= 15000 ? 'Heavy forklift' : wt <= 20000 && L <= 300 ? 'Boom truck with operator' : 'Mobile crane with crew'; }
 (root.RARE || []).forEach(a => RARE[a[0]] = rareItem(a));
 // rid and at0 are set for rare listings: which one it is, and the city it starts in
+const toC = {}; // where loads from each city tend to go, worked out once
 function makeJob(n, seed, need, t, rid, at0) {
   const sp = rid ? rareOf(rid) : null, X = sp && R.RARE[sp.tier];
   const r = rng(seed * 7919 + n * 104729); r();
@@ -186,7 +189,7 @@ function makeJob(n, seed, need, t, rid, at0) {
   const val = sp ? it.val : money(it.val * (goods ? 1 : D.cond[cond][0]) * uni(r, 0.75, 1.35));
   const fr = sp ? at0 : pickW(r, names, cityW), dist = tree(fr).d, local = !sp && r() < (need === 1 ? 0.12 : 0.04);
   let to = fr, mi = Math.round(uni(r, 6, 42));
-  if (!local) { const o = names.filter(c => c !== fr); to = pickW(r, o, o.map(c => CITY[c].size / dist[c] * Math.exp(-Math.pow(Math.log(dist[c] / PREF[need]), 2) / 1.125))); mi = dist[to]; }
+  if (!local) { const k = fr + need; let q = toC[k]; if (!q) { const o = names.filter(c => c !== fr); q = toC[k] = [o, o.map(c => CITY[c].size / dist[c] * Math.exp(-Math.pow(Math.log(dist[c] / PREF[need]), 2) / 1.125))]; } to = pickW(r, ...q); mi = dist[to]; }
   const cu = pickW(r, D.cust, D.cust.map(c => c[1])), who = firstName(r()) + ' ' + any(r, 'ABCDEFGHJKLMNPRSTW'.split('')) + '.';
   const g = D.gear[it.gear] || [0, 0, 0]; let gear = 0; if (g[1]) for (const c of [fr, to]) gear += ((g[0] + g[1]) / 2 + g[2]) * region(c)[2]; gear = money(gear);
   const payer = !gear ? 'none' : sp ? 'customer' : pickW(r, ['you', 'customer', 'split'], gear < 900 ? [5, 3, 2] : [2, 7, 1.5]), yours = payer === 'you' ? gear : payer === 'split' ? gear / 2 : 0;
@@ -229,7 +232,7 @@ function start(name, city, seed) {
   seed = seed || Math.floor(Math.random() * 1e6) + 1;
   const s = { v: R.VERSION, seed, r: seed, name, t: R.CLK.startHour * 60, cash: R.MON.start, city, veh: 'Old cargo van', cond: 82, fuel: 22, odo: 148200, trailer: null, ups: {}, energy: 100, pace: 'normal',
     jobs: [], reviews: [], board: [], nextJob: 1, trip: null, loan: 0, week: 0, sinceEvt: 0, totals: { jobs: 0, earned: 0, miles: 0 }, log: [], ev: null, driven: false, reg: false, cdl: false, drove: 0 };
-  fillBoard(s, true); log(s, 'JOB-1', `Career started in ${city} with $${s.cash}`); return s;
+  fillBoard(s, true); log(s, 'JOB-1', `Career started in ${city} with $${s.cash}`); if (root.WORLD) root.WORLD.tick(s); return s;
 }
 const roll = s => { const f = rng(s.r); const x = f(); s.r = (s.r * 1103515245 + 12345) & 0x7fffffff; return (x + f()) % 1; };
 function log(s, id, text) { s.log.push([Math.round(s.t), id, text]); if (s.log.length > 300) s.log.shift(); }
@@ -593,8 +596,8 @@ function joinSub(s, t) {
 }
 const quitSub = s => { if (s.sub) { s.sub.end = true; delete s.sub.next; } };
 // brings careers from older versions up to date
-function modern(s) { s.jobs.forEach(j => { if (j.at && j.tie === undefined) { j.tie = 80; j.tied = s.totals.miles; j.wrap = s.ups.blankets ? 'pads' : 'none'; } });  s.board = s.board.filter(b => jobOf(s, b)); /* listings are rebuilt from the item list, which can change between versions */ if (s.ups.pro) { delete s.ups.pro; s.sub = { tier: 'premium', due: (Math.floor(s.t / 10080) + 1) * 10080, end: true }; log(s, 'MON-2', 'The Board Pro became Odd Loads Premium until your paid week ends'); } if (s.reg === undefined) { s.reg = rigLaw(veh(s), trl(s)) > 0; s.cdl = false; s.drove = 0; if (s.reg) log(s, 'LAW-1', 'Your rig needs federal registration now. Yours was filed for you, free'); } return s; }
-function tickWorld(s, a) { if (s.regDue && s.t >= s.regDue) { delete s.regDue; s.reg = true; log(s, 'LAW-1', 'Your federal registration came through'); } if (Math.floor(a / 60) !== Math.floor(s.t / 60)) fillBoard(s); while (Math.floor(s.t / 10080) > s.week) { s.week++; cash(s, -veh(ownNow(s)).week, 'MON-1', 'Weekly insurance and parking'); } while (s.note && s.t >= s.note.due) noteWeek(s); rentDue(s); if (s.show) root.SHOW.tick(s); takeBack(s); while (s.sub && s.t >= s.sub.due) { const u = s.sub; if (u.next) { u.tier = u.next; delete u.next; } const c = R.SUBS[u.tier]; if (u.end || s.cash < c.week) { log(s, 'MON-2', u.end ? `${c.name} ended` : `${c.name} canceled: not enough cash`); delete s.sub; } else { u.due += 10080; cash(s, -c.week, 'MON-2', `${c.name}, weekly`); } } while (s.club && s.t >= s.club.due) { const c = R.CLUB[s.club.tier]; if (s.club.end || s.cash < c.week) { log(s, 'CLUB-1', s.club.end ? `${c.name} ended` : 'Road Club canceled: not enough cash'); delete s.club; } else { s.club.due += 10080; s.club.paid = (s.club.paid || 0) + c.week; cash(s, -c.week, 'CLUB-1', `${c.name}, weekly`); } } }
+function modern(s) { s.jobs.forEach(j => { if (j.at && j.tie === undefined) { j.tie = 80; j.tied = s.totals.miles; j.wrap = s.ups.blankets ? 'pads' : 'none'; } });  s.board = s.board.filter(b => jobOf(s, b)); /* listings are rebuilt from the item list, which can change between versions */ if (s.ups.pro) { delete s.ups.pro; s.sub = { tier: 'premium', due: (Math.floor(s.t / 10080) + 1) * 10080, end: true }; log(s, 'MON-2', 'The Board Pro became Odd Loads Premium until your paid week ends'); } if (s.reg === undefined) { s.reg = rigLaw(veh(s), trl(s)) > 0; s.cdl = false; s.drove = 0; if (s.reg) log(s, 'LAW-1', 'Your rig needs federal registration now. Yours was filed for you, free'); } if (root.WORLD) root.WORLD.tick(s); return s; }
+function tickWorld(s, a) { if (s.regDue && s.t >= s.regDue) { delete s.regDue; s.reg = true; log(s, 'LAW-1', 'Your federal registration came through'); } if (Math.floor(a / 60) !== Math.floor(s.t / 60)) fillBoard(s); while (Math.floor(s.t / 10080) > s.week) { s.week++; cash(s, -veh(ownNow(s)).week, 'MON-1', 'Weekly insurance and parking'); } while (s.note && s.t >= s.note.due) noteWeek(s); rentDue(s); if (s.show) root.SHOW.tick(s); if (root.WORLD) root.WORLD.tick(s); takeBack(s); while (s.sub && s.t >= s.sub.due) { const u = s.sub; if (u.next) { u.tier = u.next; delete u.next; } const c = R.SUBS[u.tier]; if (u.end || s.cash < c.week) { log(s, 'MON-2', u.end ? `${c.name} ended` : `${c.name} canceled: not enough cash`); delete s.sub; } else { u.due += 10080; cash(s, -c.week, 'MON-2', `${c.name}, weekly`); } } while (s.club && s.t >= s.club.due) { const c = R.CLUB[s.club.tier]; if (s.club.end || s.cash < c.week) { log(s, 'CLUB-1', s.club.end ? `${c.name} ended` : 'Road Club canceled: not enough cash'); delete s.club; } else { s.club.due += 10080; s.club.paid = (s.club.paid || 0) + c.week; cash(s, -c.week, 'CLUB-1', `${c.name}, weekly`); } } }
 // How well you sleep in what you drive
 const isAuto = s => veh(s).fuel === 'Electric', bed = s => ({ ...R.SLP.van, to: R.SLP.van.to + (s.ups.bed ? R.GEAR.bed : 0), ...(/Sleeper|Heavy-haul|Electric/.test(s.veh) ? R.SLP.beds.sleeper : /Day cab/.test(s.veh) ? R.SLP.beds.day : {}) });
 const motelCost = s => rnd5(R.SLP.motel.cost * region(here(s))[2]);

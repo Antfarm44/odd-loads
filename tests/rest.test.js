@@ -1,5 +1,6 @@
 // Resting, the electric semi, and rare listings
 const {G}=require('./load.js'),A=require('assert'),near=(a,b,e=.01)=>A(Math.abs(a-b)<e,a+' vs '+b),E='Electric self-driving semi';
+require('./load.js').WORLD=0; // this file lives through years to check rare listings. The other drivers have npc.test.js
 const S=(v,t)=>{const s=G.start('T','Kansas City, MO',7);s.cash=9e5;s.reg=s.cdl=true;if(v){s.veh=v;s.trailer=t||null;s.fuel=G.veh(s).tank;s.cond=95}return s};
 // naps top out lower each time, and never take energy away
 {const s=S(),t=s.t;s.energy=10;G.sleep(s,'nap');A.equal(s.energy,50);G.sleep(s,'nap');A.equal(s.energy,50);A.equal(s.t-t,240);s.energy=10;G.sleep(s,'nap');A.equal(s.energy,30);G.sleep(s,'nap');A.equal(s.energy,30);G.sleep(s,'van');A.equal(s.energy,70);s.energy=10;G.sleep(s,'nap');A.equal(s.energy,50,'a real sleep brings naps back')}

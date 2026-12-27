@@ -4,7 +4,7 @@ module.exports=()=>{const s=GAME.s,d=document.getElementById('sheet').open,br=Bo
    // Haul or Nothing and rentals. window.GOSHOW = join whenever there is a show to join
    const H=window.SHOW,tab0=document.getElementById('app').dataset.tab,T0=t=>({sel:`#tabs [data-v=${t}]`}),shop=(sel)=>tab0!='shop'?T0('shop'):document.querySelector('[data-a=shopset][data-v=rent]').getAttribute('aria-pressed')!='true'?{sel:'[data-a=shopset][data-v=rent]'}:document.querySelector(sel)?{sel}:{sel:'[data-a=alltr]'};
    if(d){const l=H.liveLot(s);if(q('[data-a=aucnext]'))a={sel:'#sheet [data-a=aucnext]',w:'sold'};else if(q('.bigbid')){const m=H.mine(s,l),max=m&&m.slack>2&&s.jobs.length<2&&m.sum<s.cash*.8?(m.sum+m.wage)*1.15:0,me=l.lead=='you';a={sel:`#sheet [data-a=${me?'bidwait':max&&H.nextBid(l)>=max?'bid':'bidout'}]`,w:'auction'}}
-    for(const k of ['showjoin','finaleok','rentgo','rentbackgo','sidego','wrap'])if(q(`[data-a=${k}]`))a={sel:`#sheet [data-a=${k}]`,w:k}}
+    for(const k of ['introdone','introgo','showjoin','finaleok','rentgo','rentbackgo','sidego','wrap'])if(q(`[data-a=${k}]`))a={sel:`#sheet [data-a=${k}]`,w:k}}
    else if(!s.trip&&!s.ev&&(s.show||s.rent||window.GOSHOW)){const w=s.jobs[0],on=s.jobs.some(k=>k.at);
     if(!s.jobs.length&&s.rent)a=shop('[data-a=rentback]');else if(!s.show&&!s.jobs.length&&window.GOSHOW&&!H.joinNo(s))a=tab0!='jobs'?T0('jobs'):{sel:'[data-a=showinfo]'};
     else if(s.show&&w&&!on&&!G.fitsRig(s,w).ok&&!w.wrong){{const m=H.plan({at:s.city,t:s.t,v:G.veh(s),t0:G.trl(s),can:(v,t)=>!G.lawNo(s,v,t)},w);if(m&&!m.own)a=m.q.v.name==s.veh&&!(s.rent&&s.rent.t)?shop(`[data-a=rent][data-v="${m.q.t.name}"]`):s.rent?shop('[data-a=rentback]'):shop(`[data-a=rent][data-v="${m.q.v.name}"]`)}}

@@ -1,4 +1,4 @@
-// Haul or Nothing: a week of auctions against five shippers from cast.js, with the player's own career, clock and money.
+// Haul or Nothing: a week of auctions against drivers from the living world (world.js), with the player's own career, clock and money.
 // s.show is the week being played, s.shows is the record across the career, s.finale is a finished week waiting to be shown.
 // Rivals are worked out in full the moment they win a load, then revealed as the clock passes. Nothing here draws anything.
 (function (root) {
@@ -16,12 +16,27 @@ function joinNo(s) {
 }
 function join(s) {
   const no = joinNo(s); if (no) return no; const q = s.shows = s.shows || { n: 0, wins: 0, met: {}, recent: [], hist: [] }, r = G.rng(s.seed * 31 + Math.floor(s.t) + q.n * 7717); r(); q.n++;
-  // faces you have not seen lately come first
-  const pool = Object.keys(CAST).filter(id => !q.recent.includes(id)), ids = []; while (ids.length < W.cast) { const id = any(r, pool); if (!ids.includes(id)) ids.push(id); } q.recent = [...ids, ...q.recent].slice(0, 25);
-  s.show = { n: q.n, t0: s.t, end: s.t + W.days * 1440, k: Math.floor(r() * 1e9), next: 0, live: false, lots: [], side: [], sided: 0, sideAt: 0, led: {}, done: [], news: [], cash0: s.cash,
-    cast: ids.map(id => ({ id, at: any(r, G.names), free: s.t, t0: s.t, runs: [], bill: D.vehicles.find(v => v.name === CAST[id].v).week })) };
+  const cast = casting(s, q, r), ids = cast.map(c => c.id); q.recent = [...ids, ...q.recent].slice(0, 25);
+  s.show = { n: q.n, t0: s.t, end: s.t + W.days * 1440, k: Math.floor(r() * 1e9), next: 0, live: false, lots: [], side: [], sided: 0, sideAt: 0, led: {}, done: [], news: [], cash0: s.cash, intro: true, cast };
   G.log(s, 'SHOW-1', `Joined Haul or Nothing number ${q.n} against ${ids.map(id => CAST[id].name).join(', ')}`); tick(s); return '';
 }
+// who gets the call: drivers from the living world, as they are today. Good records and past winners come up more, with first-timers mixed in.
+// The number of rivals is all over the place in the first shows and then settles
+function casting(s, q, r) {
+  const X = root.WORLD; X.tick(s); const w = s.npc, [a, b] = q.n <= 3 ? W.early : W.cast, n = a + Math.floor(r() * (b - a + 1)), ids = [], last = q.recent.slice(0, 7), ready = w.d.filter(d => d.n >= Math.min(5, Math.max(1, Math.floor(s.t / 1440) - 1)));
+  const weight = d => { const h = d.sh || [0, 0, 9]; return (1 + h[1] * 4 + (h[0] && h[2] <= 2 ? 1.5 : 0) + Math.min(4, d.got / 25000) + Math.max(0, d.r - 4.4) * 2) * (last.includes(d.id) ? h[1] ? 0.5 : 0.12 : 1); };
+  const draw = L => { L = L.filter(d => !ids.includes(d.id)); if (!L.length) return; let x = r() * L.reduce((t, d) => t + weight(d), 0); const d = L.find(d => (x -= weight(d)) <= 0) || L[0]; ids.push(d.id); };
+  if (r() < W.brandNew && w.d.length < R.WORLD.most) { const d = X.arrive(s, r); if (d) ids.push(d.id); } else if (r() < W.fresh) draw(ready.filter(d => !d.sh)); while (ids.length < n) { const k = ids.length; draw(ready); if (ids.length === k) draw(w.d); if (ids.length === k) break; }
+  return ids.sort(() => r() - 0.5).map(id => { const d = X.find(s, id); d.show = true; if (d.q) d.at = d.q.to; const h = d.sh || [0, 0, 0]; return { id, at: d.at, free: s.t, t0: s.t, runs: [], bill: vehOf(d.v).week, v: d.v, t: d.t || null, r: d.n >= 5 ? Math.round(d.r * 100) / 100 : 0, n: d.n, got: d.got, cdl: d.cdl || 0, sh: [...h] }; });
+}
+// their careers go on from here, with the week's money, miles and reviews in them
+function home(s, S, L) {
+  const X = root.WORLD; if (!s.npc) return; S.cast.forEach(c => { const d = X.find(s, c.id); if (!d || !d.show) return; delete d.show; const i = L.findIndex(x => x.id === c.id), won = i ? 0 : 1, had = c.runs.length, prize = had ? W.prize[i] || 0 : 0; if (d.q) { d.cash += d.q.net; d.n++; d.got += d.q.pay; delete d.q; }
+    d.cash = Math.round(d.cash + L[i].net + prize); c.runs.forEach(q => { d.n++; d.got += Math.max(0, Math.round(q.pay - q.cut - q.hit)); d.mi += Math.round(q.dead + q.mi); const st = clamp(5 - q.late - (q.hit ? 2 : 0), 1, 5); d.r = Math.round((d.r + (st - d.r) * Math.max(1 / d.n, 0.05)) * 1000) / 1000; });
+    d.at = c.at; d.seen = Math.round(s.t); const h = d.sh || [0, 0, 99]; d.sh = [h[0] + 1, h[1] + won, Math.min(h[2], i + 1)]; d.next = Math.round(Math.max(s.t, c.free) + 60 + i * 45); s.npc.next = 0; X.tell(s, d, 'show', won ? 'Won Haul or Nothing' : `Came ${i + 1}${['', 'st', 'nd', 'rd'][i + 1] || 'th'} on Haul or Nothing`); });
+}
+// a rival's own rig that week. Shows saved before the living world use the rig in their description
+const rigV = c => vehOf(c.v || CAST[c.id].v), rigT = c => { const t = c.v ? c.t : CAST[c.id].t; return t ? trlOf(t) : null; }, license = c => c.v ? (v, t) => c.cdl || G.rigLaw(v, t) < 2 : undefined;
 const dice = s => { s.show.k = (s.show.k * 1103515245 + 12345) % 2147483648; return G.rng(s.show.k); };
 
 /* ---------- SHOW-2: what a load should cost somebody. The same sums for the player's hint and for every rival's bid ---------- */
@@ -62,7 +77,7 @@ function makeLot(s, r) {
     // one in four is not what the listing says, and it always still fits something you could rent
     if (twist < 0.25) { const real = { ...j.real }, heavy = r() < 0.4, k = uni(r, 1.08, 1.22); if (heavy) real.wt = rnd5(j.wt * uni(r, 1.15, 1.4)); else { real.H = Math.round(j.H * k); if (r() < 0.6) real.L = Math.round(j.L * k); if (r() < 0.4) real.W = Math.round(j.W * (1 + (k - 1) * 0.6)); } if (RENTABLE.some(q => legal(s)(q.v, q.t) && G.goesOn({ ...it(j), ...real }, q))) { j.real = real; j.wrong = true; j.tw = heavy ? 'Heavier than listed' : 'Bigger than listed'; } }
     else if (twist < 0.7) { const T = D.tw.filter(x => x[2] === 'Any' && !D.only[x[0]] && !/listed|Third-floor/.test(x[0])); j.tw = any(r, T)[0]; } else j.tw = '';
-    p = plan(o, j); const ways = s.show.cast.map(c => { const C = CAST[c.id]; return plan({ at: c.at, t: s.t, v: vehOf(C.v), t0: C.t && trlOf(C.t) }, j); }).filter(Boolean), typ = [p, ...ways].sort((a, b) => a.hrs - b.hrs)[Math.floor((ways.length + 1) / 2)], left = (s.show.end - s.t) / 60;
+    p = plan(o, j); const ways = s.show.cast.map(c => { return plan({ at: c.at, t: s.t, v: rigV(c), t0: rigT(c), can: license(c) }, j); }).filter(Boolean), typ = [p, ...ways].sort((a, b) => a.hrs - b.hrs)[Math.floor((ways.length + 1) / 2)], left = (s.show.end - s.t) / 60;
     const hrs = Math.round(typ.hrs * uni(r, 1.05, 1.4) + uni(r, 2, 10)); if (hrs > left - 1) continue;
     const mid = [p, ...ways].map(q => q.sum + q.wage).sort((a, b) => a - b)[Math.floor((ways.length + 1) / 2)], open = Math.ceil(Math.max(700, mid * uni(r, 1.45, 2)) / 50) * 50;
     return { key, j, hrs, open, cur: open, lead: '', last: {}, out: [], f: {}, going: 0, talk: [], picky: r() < 0.3, st: 'up' };
@@ -73,14 +88,14 @@ const vehOf = n => D.vehicles.find(v => v.name === n), trlOf = n => D.trailers.f
 
 /* ---------- SHOW-4: the auction. Bids go down. Every tap of the player's is one beat ---------- */
 function openRound(s) {
-  const S = s.show, r = dice(s), [, n] = W.rounds[S.next]; S.next++; S.lots.forEach(l => { if (l.st === 'up') l.st = 'none'; }); let made = 0;
+  const S = s.show, r = dice(s), n = W.rounds[S.next][1] + (S.cast.length > 5 ? 1 : 0) - (S.cast.length < 3 ? 1 : 0); S.next++; S.lots.forEach(l => { if (l.st === 'up') l.st = 'none'; }); let made = 0;
   for (let i = 0; i < n; i++) { const l = makeLot(s, r); if (l) { l.r = S.next; S.lots.push(l); made++; } }
   if (made) { S.live = true; floors(s, liveLot(s), r); G.log(s, 'SHOW-4', `Auction ${S.next} opened with ${made} shipments`); }
 }
 const liveLot = s => s.show && s.show.live ? s.show.lots.find(l => l.st === 'up') : null;
 // the lowest each rival would take, in their own opinion. Poor judges are wrong by more, and everyone goes lower for what they love
 function floors(s, l, r) {
-  s.show.cast.forEach(c => { const C = CAST[c.id], busy = Math.max(0, c.free - s.t) / 60, p = plan({ at: c.at, t: s.t, v: vehOf(C.v), t0: C.t && trlOf(C.t), mph: 62 * C.s }, l.j); if (!p) { l.out.push(c.id); return; }
+  s.show.cast.forEach(c => { const C = CAST[c.id], busy = Math.max(0, c.free - s.t) / 60, p = plan({ at: c.at, t: s.t, v: rigV(c), t0: rigT(c), can: license(c), mph: 62 * C.s }, l.j); if (!p) { l.out.push(c.id); return; }
     const hrs = busy + p.hrs, over = Math.max(0, hrs - l.hrs), risk = over > 0 ? 1 + Math.ceil(over / 24) * W.late * C.k : 1; if (over > 30 || busy > 36 || s.t + hrs * 60 > s.show.end) { l.out.push(c.id); return; }
     l.f[c.id] = Math.round((p.sum + p.wage) * (1 + C.g) * risk * clamp(1 + (1 - C.k) * G.norm(r) * 0.4, 0.55, 1.7) * (LOVE[l.key] === C.love ? 0.88 : 1)); });
 }
@@ -103,7 +118,9 @@ function beat(s) {
 }
 function pass(s) { const l = liveLot(s); if (l) beat(s); }
 function quit(s) { const l = liveLot(s); if (!l) return; l.out.push('you'); let i = 0; while (l.st === 'up' && i++ < 200) beat(s); }
-const starsOf = (s, id) => id === 'you' ? (G.isNew(s) ? 4.4 : G.rating(s)) : CAST[id].r;
+const starsOf = (s, id) => id === 'you' ? (G.isNew(s) ? 4.4 : G.rating(s)) : ratingOf(s.show.cast.find(c => c.id === id)) || 4.4;
+// 0 means too new to have one
+const ratingOf = c => c && c.v ? c.r : c ? CAST[c.id].r : 0;
 // what a bid is worth to the customer: a poor rating makes it look dearer
 const weigh = (s, l, id, amt) => amt * (1 + Math.max(0, 4.8 - starsOf(s, id)) * W.stars * (l.picky ? 2 : 1));
 function sell(s, l, r) {
@@ -124,7 +141,7 @@ const TROUBLE = [
 const LUCK = [['Fixed a stranger\'s flat in {c}. They paid', [40, 120]], ['Found cheap fuel in {c}', [20, 60]], ['The customer sent gas money', [40, 150]], ['Sold a spare tarp in {c}', [30, 90]]];
 const SIDEWORK = ['Squeezed in a {pallet of tile|used piano|dining set|load of drywall|motorcycle|hot tub|washer and dryer|box of old records} along the way', 'Took a side job near {c}: {two refrigerators|a gun safe|a treadmill|six pallets of dog food|somebody\'s whole garage}'];
 function run(s, l, c, r) {
-  const C = CAST[c.id], j = l.j, x = { ...it(j), ...j.real }, o = { at: c.at, t: s.t, v: vehOf(C.v), t0: C.t && trlOf(C.t), mph: 62 * C.s }, p = plan(o, j), beats = [], fill = (t, w) => t.replace(/\{([^}]*\|[^}]*)\}/g, (m, q) => any(r, q.split('|'))).replace(/\{i\}/g, G.lowOf(j)).replace(/\{c\}/g, w.slice(0, -4)); let bad = 0, hurt = 0, slow = 0;
+  const C = CAST[c.id], j = l.j, x = { ...it(j), ...j.real }, o = { at: c.at, t: s.t, v: rigV(c), t0: rigT(c), can: license(c), mph: 62 * C.s }, p = plan(o, j), beats = [], fill = (t, w) => t.replace(/\{([^}]*\|[^}]*)\}/g, (m, q) => any(r, q.split('|'))).replace(/\{i\}/g, G.lowOf(j)).replace(/\{c\}/g, w.slice(0, -4)); let bad = 0, hurt = 0, slow = 0;
   const t0 = Math.max(s.t, c.free) + uni(r, 20, 90), rest = p.nights * (p.hrs - p.drive - 2.5 > p.nights * 9 ? 10 : 8), pickH = p.dead / p.tot * (p.drive + rest) + Math.max(0, p.wait - p.dead / 62), haulH = (1 - p.dead / p.tot) * (p.drive + rest), pick = t0 + pickH * 60 + 60, P = G.path(j.from, j.to);
   const gear = j.payer === 'you' ? j.yours : 0;
   if (j.wrong) { const q = p.q; if (!G.goesOn(x, q)) { const amt = money(uni(r, 180, 520)); bad += amt; const h = uni(r, 2, 5); slow += h; beats.push([pick, `The ${G.lowOf(j)} was bigger than the listing said. Had to swap ${q.t ? 'trailers' : 'trucks'}`, -amt, 0, 1]); } else beats.push([pick, `The ${G.lowOf(j)} was not what the listing said, but it went on`, 0, 0, 0]); }
@@ -154,7 +171,7 @@ function where(c, t) {
 }
 function board(s, t = s.t) { const L = [{ id: 'you', led: myBooks(s), lots: s.show.lots.filter(l => l.by === 'you').length }, ...s.show.cast.map(c => ({ id: c.id, led: books(c, t), lots: s.show.lots.filter(l => l.by === c.id).length }))]; L.forEach(x => x.net = Math.round(total(x.led))); return L.sort((a, b) => b.net - a.net); }
 // everything a rival has been through so far, oldest first
-function feed(c, t) { const o = []; c.runs.forEach(q => { if (t >= q.t0) o.push([q.t0, `Set off for ${q.from.slice(0, -4)}${q.rented ? ` in a rented ${(q.trl && q.veh === CAST[c.id].v ? q.trl : q.veh).toLowerCase()}` : ''}`]); if (t >= q.pick) o.push([q.pick, `Loaded the ${q.low} in ${q.from.slice(0, -4)}`]); q.beats.forEach(b => { if (t >= b[0]) o.push([b[0], b[1], b[2], b[5]]); }); if (t >= q.drop) o.push([q.drop, `Delivered to ${q.to.slice(0, -4)}${q.late ? `, ${q.late} ${q.late > 1 ? 'days' : 'day'} late` : ''}${q.hit ? `. Lost $${q.hit} to a damage claim` : ''}`, q.pay - q.cut - q.hit + q.tip, q.end]); }); return o.sort((a, b) => a[0] - b[0]); }
+function feed(c, t) { const o = []; c.runs.forEach(q => { if (t >= q.t0) o.push([q.t0, `Set off for ${q.from.slice(0, -4)}${q.rented ? ` in a rented ${(q.trl && q.veh === (c.v || CAST[c.id].v) ? q.trl : q.veh).toLowerCase()}` : ''}`]); if (t >= q.pick) o.push([q.pick, `Loaded the ${q.low} in ${q.from.slice(0, -4)}`]); q.beats.forEach(b => { if (t >= b[0]) o.push([b[0], b[1], b[2], b[5]]); }); if (t >= q.drop) o.push([q.drop, `Delivered to ${q.to.slice(0, -4)}${q.late ? `, ${q.late} ${q.late > 1 ? 'days' : 'day'} late` : ''}${q.hit ? `. Lost $${q.hit} to a damage claim` : ''}`, q.pay - q.cut - q.hit + q.tip, q.end]); }); return o.sort((a, b) => a[0] - b[0]); }
 
 /* ---------- SHOW-8: side jobs. A few near you or your route, one for each shipment you win and one more ---------- */
 const sidesLeft = s => s.show ? Math.max(0, s.show.lots.filter(l => l.by === 'you').length + 1 - s.show.sided) : 0;
@@ -189,8 +206,8 @@ function finish(s) {
   const rank = L.findIndex(x => x.id === 'you') + 1, prize = S.done.some(d => !d.side) ? W.prize[rank - 1] || 0 : 0, r = dice(s); L.forEach((x, i) => { if (x.id !== 'you') x.say = line(r, x.id, i ? 'x' : 'v'); });
   L.forEach((x, i) => { if (x.id === 'you') return; const m = q.met[x.id] = q.met[x.id] || { n: 0, up: 0 }; m.n++; if (i + 1 > rank) m.up++; }); // up = times you finished ahead of them
   s.finale = { n: S.n, rank, prize, L, t: Math.round(s.t), left: out.length, rented: !!back, sold: S.lots.map(l => ({ item: l.j.title, by: l.by || '', price: l.price || 0 })) }; q.last = s.finale; q.hist.unshift({ n: S.n, rank, net: L[rank - 1].net, prize, top: L[0].id, t: Math.round(s.t) }); q.hist = q.hist.slice(0, 40); if (rank === 1 && prize) q.wins++; q.next = s.t + W.gap * 1440;
-  s.show = null; if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
+  s.show = null; home(s, S, L); if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
   if (prize) G.cash(s, prize, 'SHOW-9', `Haul or Nothing prize, place ${rank}`); G.log(s, 'SHOW-9', `Finished ${rank} of ${L.length} with $${L[rank - 1].net} profit`); G.fillBoard(s);
 }
-root.SHOW = { CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, stepOf, nextBid, bid, pass, quit, starsOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
+root.SHOW = { CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, stepOf, nextBid, bid, pass, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
 })(typeof window !== 'undefined' ? window : globalThis);
