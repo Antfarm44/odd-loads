@@ -43,11 +43,12 @@ const nextNew = (s, r) => { s.npc.newAt = Math.round(s.npc.d.length < goal(s) ? 
 function thin(s) { const w = s.npc; w.fit = 1; if (w.d.length <= goal(s)) return; const F = s.finale ? s.finale.L.map(x => x.id) : [], top = d => d.show || d.co || F.includes(d.id) ? 1e9 : d.n, keep = new Set([...w.d].sort((a, b) => top(b) - top(a)).slice(0, Math.max(goal(s), w.d.filter(d => d.show).length)));
   w.d.forEach(d => { if (!keep.has(d)) w.gone[d.id] = Math.round(s.t); }); w.d = w.d.filter(d => keep.has(d)); w.news = w.news.filter(e => !w.gone[e[1]]); nextNew(s, dice(w)); w.next = 0; }
 function leave(s, d, k) { tell(s, d, k); if (d.co) root.COMPANY.gone(s, d, k); s.npc.d = s.npc.d.filter(x => x !== d); s.npc.gone[d.id] = Math.round(s.t); if (s.npc.d.length < goal(s)) s.npc.newAt = Math.min(s.npc.newAt, Math.round(s.t + W.refill[1] * DAY)); }
-function bills(s, d) { const days = (s.t - d.seen) / DAY; d.seen = Math.round(s.t); d.cash -= days * (W.living + V[d.v].week / (perk(d, 'i') ? 14 : 7)); if (d.owe) { const p = Math.min(d.owe, days * d.pay / 7); d.cash -= p; d.owe -= p; if (d.owe < 1) { d.owe = d.pay = 0; tell(s, d, 'paid', d.v === OLD && d.t || d.v); } } }
+function bills(s, d) { const days = (s.t - d.seen) / DAY; d.seen = Math.round(s.t); d.cash -= days * (W.living + V[d.v].week / (perk(s, d, 'i') ? 14 : 7)); if (d.owe) { const p = Math.min(d.owe, days * d.pay / 7); d.cash -= p; d.owe -= p; if (d.owe < 1) { d.owe = d.pay = 0; tell(s, d, 'paid', d.v === OLD && d.t || d.v); } } }
 
 /* ---------- NPC-4: picking a job. Real listings off the player's board first, private work when nothing there suits ---------- */
 // people who drive for the player use the company's name, so its record opens jobs their own does not
-const perk = (d, k) => !!d.co && d.co.p.includes(k);
+// on = you hold the memberships that hiring takes. Without them every benefit stops
+const on = (s, d) => !!d.co && s.co.on, perk = (s, d, k) => on(s, d) && d.co.p.includes(k);
 function worth(s, d, C, j, r) {
   if (!j || j.rare || j.from === j.to && j.mi < 8 || (j.minj || 0) > (d.co ? Math.max(d.n, s.totals.jobs) : d.n) || j.minr && (d.n < 5 || d.r < j.minr) && !(d.co && !G.isNew(s) && G.rating(s) >= j.minr)) return 0; const dead = miles(d.at, j.from); if (dead > 600 || j.mi > 1600) return 0; const x = { L: j.L, W: j.W, H: j.H, wt: j.wt, tip: j.tip, wx: j.wx, hand: j.hand }, q = rigsOf(d).find(q => G.goesOn(x, q)); if (!q) return 0;
   const mi = dead + j.mi, h = mi / 62; if (s.t + (h + (sleeper(d.v) ? 9 : 8) * Math.floor(h / 11)) * 60 > s.t + j.days * DAY) return 0;
@@ -55,7 +56,7 @@ function worth(s, d, C, j, r) {
 }
 function choose(s, d, r) {
   const w = s.npc, C = CAST[d.id], here = G.here(s); let best = null, top = 0, pick = -1; const near = b => miles(here, G.jobOf(s, b).from) <= W.near; let close = -1;
-  const look = W.look * (perk(d, 'p') ? R.CO.look : 1); for (let i = 0; i < look && s.board.length; i++) { const k = Math.floor(r() * s.board.length), b = s.board[k]; if (b[3]) continue; const j = G.jobOf(s, b); if (!j || j.exp <= s.t) continue; const v = worth(s, d, C, j, r); if (v <= top) continue;
+  const look = W.look * (on(s, d) ? R.CO.look[+perk(s, d, 'p')] : 1); for (let i = 0; i < look && s.board.length; i++) { const k = Math.floor(r() * s.board.length), b = s.board[k]; if (b[3]) continue; const j = G.jobOf(s, b); if (!j || j.exp <= s.t) continue; const v = worth(s, d, C, j, r); if (v <= top) continue;
     if (near(b)) { if (close < 0) close = s.board.filter(near).length; if (close < W.leave || r() < 0.6) continue; } best = j; top = v; pick = k; }
   if (!best || top < 12 * stage(d)) for (let i = 0; i < 16; i++) { const j = G.makeJob(++w.n, s.seed + 79, Math.max(1, stage(d) - (r() < 0.3 ? 1 : 0)), s.t), v = worth(s, d, C, j, r); if (v > top) { best = j; top = v; pick = -1; } }
   if (pick >= 0) { s.board.splice(pick, 1); w.took = (w.took || 0) + 1; } return best;
@@ -63,9 +64,9 @@ function choose(s, d, r) {
 const CATCH = ['Blew a tire near {c}', 'Sat behind a wreck for hours near {c}', 'Got a speeding ticket in {c}', 'Overheated outside {c}', 'Took the wrong exit near {c} and kept going', 'Slept through the alarm in {c}', 'Hit a deer near {c}', 'Backed into a loading dock in {c}', 'Got rained on hard near {c}', 'Alternator quit in {c}'];
 function send(s, d, r) {
   const j = choose(s, d, r), C = CAST[d.id]; if (!j) { d.next = Math.round(s.t + uni(r, 3, 9) * 60); if (r() < 0.4) d.at = any(r, G.names.filter(c => miles(d.at, c) < 260)) || d.at; return; }
-  const q = rigsOf(d).filter(q => q).pop(), dead = miles(d.at, j.from), mi = dead + j.mi, mph = 60 * C.s, legs = m => m / mph * 60 + 480 * Math.floor(m / mph / 11), t0 = s.t + uni(r, 15, 120), pick = t0 + legs(dead) + 45, bad = r() < clamp(0.42 - C.c * 0.3 + (C.s - 1) * 0.8, 0.05, 0.45), slow = bad ? uni(r, 0.5, 7) * 60 * (perk(d, 'g') ? 0.35 : 1) : 0, drop = pick + legs(j.mi) + slow + 45;
+  const q = rigsOf(d).filter(q => q).pop(), dead = miles(d.at, j.from), mi = dead + j.mi, mph = 60 * C.s, legs = m => m / mph * 60 + 480 * Math.floor(m / mph / 11), t0 = s.t + uni(r, 15, 120), pick = t0 + legs(dead) + 45, bad = r() < clamp(0.42 - C.c * 0.3 + (C.s - 1) * 0.8, 0.05, 0.45), slow = bad ? uni(r, 0.5, 7) * 60 * (on(s, d) ? 0.35 : 1) : 0, drop = pick + legs(j.mi) + slow + 45;
   // good planners fill the empty space with a second small job
-  const more = r() < 0.2 + C.k * 0.45 + (perk(d, 'p') ? 0.12 : 0) ? uni(r, 0.2, 0.75) : 0, late = drop > s.t + j.days * DAY ? 1 : 0, hurt = r() < 0.17 * (1.1 - C.c) * j.frag ? uni(r, 0.05, 0.45) : 0, pay = Math.round(j.pay * (1 + more) * (1 - late * 0.2 - hurt)), fuel = mi / q.mpg * 1.06 * G.fuelPrice(j.from, q.v.fuel, s.t) * (d.co ? R.CO.fuel : 1), nights = Math.floor(mi / mph / 11), cost = fuel + (sleeper(d.v) ? 0 : nights * 38) + (j.yours || 0) + (bad ? uni(r, 0, 260) * (0.6 + stage(d) * 0.3) * (perk(d, 'g') ? 0.3 : 1) : 0) + mi * 0.03 * stage(d);
+  const more = r() < 0.2 + C.k * 0.45 + (perk(s, d, 'p') ? 0.12 : 0) ? uni(r, 0.2, 0.75) : 0, late = drop > s.t + j.days * DAY ? 1 : 0, hurt = r() < 0.17 * (1.1 - C.c) * j.frag ? uni(r, 0.05, 0.45) : 0, pay = Math.round(j.pay * (1 + more) * (1 - late * 0.2 - hurt)), fuel = mi / q.mpg * 1.06 * G.fuelPrice(j.from, q.v.fuel, s.t) * (on(s, d) ? R.CO.fuel : 1), nights = Math.floor(mi / mph / 11), cost = fuel + (sleeper(d.v) ? 0 : nights * 38) + (j.yours || 0) + (bad ? uni(r, 0, 260) * (0.6 + stage(d) * 0.3) * (on(s, d) ? 0.3 : 1) : 0) + mi * 0.03 * stage(d);
   d.q = { low: G.lowOf(j).slice(0, 48), from0: d.at, from: j.from, to: j.to, t0: Math.round(t0), pick: Math.round(pick), drop: Math.round(drop), pay, net: Math.round(pay - cost), mi: Math.round(mi), st: clamp(Math.round(4.9 - late * 1.3 - hurt * 5 - (r() < (1 - C.c) * 0.35 ? 1 : 0)), 1, 5) }; if (bad) d.q.bad = [Math.round(pick + (drop - pick) * uni(r, 0.2, 0.8)), any(r, CATCH).replace('{c}', any(r, G.path(j.from, j.to)).slice(0, -4))]; d.next = d.q.drop;
 }
 // now and then something expensive goes wrong between jobs
@@ -75,7 +76,7 @@ function turn(s, d, r) {
   const q = d.q; bills(s, d); if (q) {
     // profit a week, evened out over about three weeks
     const dt = Math.max(0.2, (s.t - (d.lt || s.t - DAY)) / DAY), wk = d.lt ? d.wk : root.COMPANY ? root.COMPANY.weekly(s, d) : 0; d.wk = Math.round(wk + (q.net / dt * 7 - wk) * Math.min(1, dt / 21)); d.lt = Math.round(s.t);
-    d.cash += q.net - (d.co ? root.COMPANY.paid(s, d, q.net) : 0); d.n++; d.mi += q.mi; const g = d.got; d.got += q.pay; d.r = Math.round((d.r + (q.st - d.r) * Math.max(1 / d.n, 0.05)) * 1000) / 1000; d.at = q.to; if (q.bad) tell(s, d, 'x', q.bad[1], q.bad[0]); delete d.q; if (marks.includes(d.n)) tell(s, d, 'jobs', d.n); const m = sums.filter(x => g < x && d.got >= x).pop(); if (m) tell(s, d, 'earn', m); if (r() < 0.012 + (1 - CAST[d.id].k) * 0.03) { const x = rnd5(uni(r, 500, 1900) * (0.7 + stage(d) * 0.5)); if (perk(d, 'f')) { s.co.fix += x / 2; d.cash += x / 2; } d.cash -= x; tell(s, d, 'x', any(r, BIG) + x.toLocaleString('en-US')); } shop(s, d, r); }
+    d.cash += q.net - (d.co ? root.COMPANY.paid(s, d, q.net) : 0); d.n++; d.mi += q.mi; const g = d.got; d.got += q.pay; d.r = Math.round((d.r + (q.st - d.r) * Math.max(1 / d.n, 0.05)) * 1000) / 1000; d.at = q.to; if (q.bad) tell(s, d, 'x', q.bad[1], q.bad[0]); delete d.q; if (marks.includes(d.n)) tell(s, d, 'jobs', d.n); const m = sums.filter(x => g < x && d.got >= x).pop(); if (m) tell(s, d, 'earn', m); if (r() < 0.012 + (1 - CAST[d.id].k) * 0.03) { const x = rnd5(uni(r, 500, 1900) * (0.7 + stage(d) * 0.5)); if (perk(s, d, 'f')) { s.co.fix += x / 2; d.cash += x / 2; } d.cash -= x; tell(s, d, 'x', any(r, BIG) + x.toLocaleString('en-US')); } shop(s, d, r); }
   d.cash = Math.round(d.cash); d.owe = Math.round(d.owe);
   if (d.cash < -W.broke * (stage(d) - 0.5)) { if (d.v !== OLD) { const v = d.v; d.v = OLD; delete d.t; d.cash = Math.max(d.cash, 0) + 400; d.owe = d.pay = 0; tell(s, d, 'repo', v); } else return leave(s, d, 'quit'); }
   if (d.n > 150 && r() < 0.0008) return leave(s, d, 'rest');
@@ -86,7 +87,7 @@ function turn(s, d, r) {
 function begin(s) { s.npc = { k: (s.seed * 131 + Math.floor(s.t) * 7 + 5) % 2147483648, next: 0, newAt: 0, n: 0, fit: 1, d: [], gone: {}, news: [] }; const w = s.npc, r = dice(w); const L = Object.keys(WANT), who = []; while (who.length < W.first) { const id = any(r, IDS.filter(x => !who.includes(x) && (who.length >= L.length * 2 || CAST[x].love === L[who.length % L.length]))); who.push(id); } who.forEach(id => arrive(s, r, id)); // a couple of people for every kind of work, then anyone
   w.news = []; nextNew(s, r); }
 function tick(s) {
-  if (!s.npc) begin(s); const w = s.npc; if (!w.fit) thin(s); if (s.t < w.next) return; const now = s.t; let g = 0;
+  if (!s.npc) begin(s); const w = s.npc; if (!w.fit) thin(s); if (s.co) root.COMPANY.check(s); if (s.t < w.next) return; const now = s.t; let g = 0;
   // a long sleep is lived through in order, one event at a time
   while (g++ < 5000) { let d = null; for (const x of w.d) if (!x.show && x.next <= now && (!d || x.next < d.next)) d = x; const due = s.co ? s.co.due : Infinity, at = Math.min(d ? d.next : Infinity, w.newAt, due); if (at > now) break; s.t = Math.max(at, now - 14 * DAY); const r = dice(w); if (due === at) { root.COMPANY.settle(s, r); continue; }
     if (d && d.next <= w.newAt) { turn(s, d, r); if (d.next <= s.t) d.next = Math.round(s.t + 60); } else { if (w.d.length < goal(s)) arrive(s, r); nextNew(s, r); } }
