@@ -1,5 +1,6 @@
 const {G}=require('./load.js'),A=require('assert'),near=(a,b)=>A(Math.abs(a-b)<=1,a+' '+b);
-const S=(v,t,c=1e6)=>{const s=G.start('t','Kansas City, MO',4);if(v)s.veh=v;s.trailer=t||null;s.cash=c;s.reg=s.cdl=true;for(let i=0;i<5;i++)s.reviews.push({stars:5,who:'x',text:'',item:'b',t:0});s.totals.jobs=12;s.fuel=G.veh(s).tank;return s};
+const base=JSON.stringify(G.start('t','Kansas City, MO',4));
+const S=(v,t,c=1e6)=>{const s=JSON.parse(base);if(v)s.veh=v;s.trailer=t||null;s.cash=c;s.reg=s.cdl=true;for(let i=0;i<5;i++)s.reviews.push({stars:5,who:'x',text:'',item:'b',t:0});s.totals.jobs=12;s.fuel=G.veh(s).tank;return s};
 const V=n=>G.D.vehicles.find(v=>v.name===n),T=n=>G.D.trailers.find(v=>v.name===n);
 // licenses
 A.equal(G.rigLaw(V('Old cargo van'),null),0);A.equal(G.rigLaw(V('Old cargo van'),T('5x8 enclosed trailer')),0);A.equal(G.rigLaw(V('Old cargo van'),T('6x12 enclosed trailer')),1);A.equal(G.rigLaw(V('26-foot box truck'),null),1);A.equal(G.rigLaw(V('One-ton dually'),T('32-foot gooseneck flatbed')),2);A.equal(G.rigLaw(V('One-ton dually'),T('24-foot enclosed car trailer')),1);A.equal(G.rigLaw(V('Day cab tractor'),null),2);
