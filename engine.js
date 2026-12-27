@@ -63,7 +63,7 @@ const R = {
   DOORS: { w: 60, price: 2400, back: 0.4 }, // wide rear doors for the bus: opening in inches, cost, share of it added to the trade-in
   REL: { Poor: 1, Fair: 0.75, Good: 0.55, Great: 0.4, Excellent: 0.2 }, // chance of road trouble compared with the old cargo van
   EVT: { minGap: 45, tow: { hook: 95, mile: 4 }, breakdown: 240 },
-  // Road Club: price a week, calls allowed in any 28 days, free towing miles, hours before a new plan starts
+  // Road Club: price a week, calls allowed in each 28 days, free towing miles, hours before a new plan starts
   CLUB: { days: 28, wait: 48, basic: { name: 'Road Club Basic', week: 65, calls: 4, tow: 30 }, plus: { name: 'Road Club Gold', week: 110, calls: 8, tow: 100, gas: true }, plat: { name: 'Road Club Platinum', week: 200, calls: Infinity, tow: 200, gas: true } }, // plat is one of the two memberships that hiring takes
   // minutes to take one blocking item off and put it back, by the equipment that item needs
   ORD: { min: { 'Your own two hands': 10, 'Hand dolly': 20, 'Appliance dolly': 35, 'Piano board and helper': 35, 'Loading ramps': 20, 'Electric winch': 30, 'Pallet jack': 20, 'Warehouse forklift': 45, 'Heavy forklift': 45, 'Loading dock': 45, 'Boom truck with operator': 60, 'Mobile crane with crew': 90, 'Drives itself on': 15 },
@@ -715,7 +715,8 @@ const TWD = {
 /* ---------- CLUB: the roadside plan ---------- */
 const clubNow = s => !s.club ? '' : s.t >= s.club.from ? s.club.tier : s.club.was || ''; // the plan in force right now
 const callsT = (s, k) => R.CLUB[k].calls === Infinity ? 'Unlimited calls' : `${clubLeft(s)} of ${R.CLUB[k].calls} calls left`, PLANS = ['basic', 'plus', 'plat'];
-const clubUsed = s => (s.calls || []).filter(t => t > s.t - R.CLUB.days * 1440).length, clubBack = s => Math.min(...(s.calls || []).filter(t => t > s.t - R.CLUB.days * 1440)) + R.CLUB.days * 1440, clubLeft = s => { const c = clubNow(s); return c ? Math.max(0, R.CLUB[c].calls - clubUsed(s)) : 0; };
+// All calls refill together, on the same day for every plan: day 29, day 57 and so on. Counting from the start of the career means rejoining or switching never refills them early
+const clubBack = s => (Math.floor(s.t / (R.CLUB.days * 1440)) + 1) * R.CLUB.days * 1440, clubUsed = s => (s.calls || []).filter(t => t >= clubBack(s) - R.CLUB.days * 1440).length, clubLeft = s => { const c = clubNow(s); return c ? Math.max(0, R.CLUB[c].calls - clubUsed(s)) : 0; };
 function towPlan(s) { const T = s.trip, back = T.at, on = T.legs[T.i] - T.at, a = on <= back; return { mi: Math.max(1, Math.round(a ? on : back)), to: T.path[T.i + (a ? 1 : 0)], ahead: a }; }
 const fixCost = s => s.rent && s.rent.v ? 0 : rnd5(R.EVT.breakdown * repairCost(s) / R.MON.repairPerPoint); // bigger rigs have dearer breakdowns
 const COVERED = ['flat', 'heat', 'alt', 'dead', 'empty', 'lock', 'stuck'];
@@ -748,7 +749,7 @@ function evOpts(s) {
   const c = clubNow(s), help = c && clubLeft(s) ? clubHelp(s, id, c) : null; return help ? [{ ...help, d: `${help.d}. ${callsT(s, c)}` }, ...o] : o;
 }
 // Why the club is not on offer, for members only
-function clubNote(s) { if (!s.club || !COVERED.includes(s.ev.id)) return ''; const c = clubNow(s); if (!c) return `Your Road Club cover starts in ${Math.ceil((s.club.from - s.t) / 60)} hours.`; return clubLeft(s) ? '' : `You have used all ${R.CLUB[c].calls} Road Club calls. The next one comes back on day ${Math.floor(clubBack(s) / 1440) + 1}.`; }
+function clubNote(s) { if (!s.club || !COVERED.includes(s.ev.id)) return ''; const c = clubNow(s); if (!c) return `Your Road Club cover starts in ${Math.ceil((s.club.from - s.t) / 60)} hours.`; return clubLeft(s) ? '' : `You have used all ${R.CLUB[c].calls} Road Club calls. They all refill on day ${Math.floor(clubBack(s) / 1440) + 1}.`; }
 function joinClub(s, tier) {
   const C = R.CLUB[tier]; if (!C || !C.week) return ''; if (s.club && s.club.tier === tier) { delete s.club.end; return ''; } if (s.cash < C.week) return 'Not enough cash'; if (s.ev) return 'Deal with the road first';
   const was = clubNow(s), down = PLANS.indexOf(was) > PLANS.indexOf(tier); s.club = { tier, from: down ? s.t : s.t + R.CLUB.wait * 60, due: s.t + 10080, was: down ? '' : was, paid: ((s.club || {}).paid || 0) + C.week }; cash(s, -C.week, 'CLUB-1', `Joined ${C.name}`); return '';
