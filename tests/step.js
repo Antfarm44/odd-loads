@@ -1,12 +1,12 @@
 // Runs inside the page: looks at the screen and says what to tap next. window.FAIR = play straight, with no free money to get past permits
 module.exports=()=>{const s=GAME.s,d=document.getElementById('sheet').open,br=Bot.broken(s);const q=x=>!!document.querySelector('#sheet '+x);let a=null;
    const jid=document.querySelector('#sheet [data-n]')?.dataset.n;const j=s.jobs.find(k=>String(k.n)==jid)||null;
-   // Haul or Nothing and rentals. window.GOSHOW = join whenever there is a show to join
+   // Haul or Nothing and rentals. window.GOSHOW = join about every other week, with ordinary work in between
    const x0=d&&(q('[data-a=buyveh]')||q('[data-a=selltrailer]'))?Bot.decide(s):{};const H=window.SHOW,tab0=document.getElementById('app').dataset.tab,T0=t=>({sel:`#tabs [data-v=${t}]`}),shop=(sel)=>tab0!='shop'?T0('shop'):document.querySelector('[data-a=shopset][data-v=rent]').getAttribute('aria-pressed')!='true'?{sel:'[data-a=shopset][data-v=rent]'}:document.querySelector(sel)?{sel}:{sel:'[data-a=alltr]'};
    if(d){const l=H.liveLot(s);if(q('[data-a=aucnext]'))a={sel:'#sheet [data-a=aucnext]',w:'sold'};else if(q('.bigbid')){const m=H.mine(s,l),max=m&&m.slack>3&&s.jobs.length<2+(s.show&&s.show.one?1:0)&&m.sum<s.cash*.8?(m.sum+m.wage)*1.15:0,me=H.fav(s,l)=='you';a=me?{wait:1,w:'auction'}:max&&H.winBid(s,l)>=max?Math.random()<.4?{sel:'#sheet [data-a=bidnext]',w:'auction'}:{wait:1,w:'auction'}:{sel:'#sheet [data-a=bidout]',w:'auction'}}
     for(const k of ['lineupgo','lotgo','lotskip','introdone','introgo','showjoin','finaleok','rentgo','rentbackgo','sidego','wrap'])if(q(`[data-a=${k}]`))a={sel:`#sheet [data-a=${k}]`,w:k}}
    else if(!s.trip&&!s.ev&&(s.show||s.rent||window.GOSHOW)){const w=[...s.jobs].sort((a,b)=>!!b.at-!!a.at||a.due-b.due)[0],on=s.jobs.some(k=>k.at);
-    if(!s.jobs.length&&s.rent)a=shop('[data-a=rentback]');else if(!s.show&&!s.jobs.length&&window.GOSHOW&&!H.joinNo(s))a=tab0!='jobs'?T0('jobs'):{sel:'[data-a=showinfo]'};
+    if(!s.jobs.length&&s.rent)a=shop('[data-a=rentback]');else if(!s.show&&!s.jobs.length&&window.GOSHOW&&!H.joinNo(s)&&!(s.shows&&s.shows.hist[0]&&s.t-s.shows.hist[0].t<7*1440))a=tab0!='jobs'?T0('jobs'):{sel:'[data-a=showinfo]'};
     else if(s.show&&w&&!on&&!G.fitsRig(s,w).ok&&!w.wrong){{const m=H.plan({at:s.city,t:s.t,v:G.veh(s),t0:G.trl(s),can:(v,t)=>!G.lawNo(s,v,t)},w);if(m&&!m.own)a=m.q.v.name==s.veh&&!(s.rent&&s.rent.t)?shop(`[data-a=rent][data-v="${m.q.t.name}"]`):s.rent?shop('[data-a=rentback]'):shop(`[data-a=rent][data-v="${m.q.v.name}"]`)}}
     else if(s.show&&w&&!on&&s.rent&&!G.fitsRig(s,w).ok)a=null;
     else if(s.show&&!w){const go=s.energy>=45&&H.sidesLeft(s)&&H.sides(s).length;a=go?tab0!='jobs'?T0('jobs'):{sel:'[data-a=sidejob]'}:!H.nextRound(s)?tab0!='jobs'?T0('jobs'):{sel:'[data-a=wrapask]'}:tab0!='jobs'?T0('jobs'):{sel:'[data-a=showwait]'}}}

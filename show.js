@@ -11,42 +11,41 @@ const line = (r, id, k) => any(r, CAST[id].say[k]), it = j => ({ L: j.L, W: j.W,
 
 /* ---------- SHOW-1: getting on the show ---------- */
 function joinNo(s) {
-  const q = s.shows || {}; if (s.show) return 'You are on the show already'; if (s.trip) return 'Park in a city first'; if (s.jobs.length) return 'Finish or cancel your booked jobs first'; if (s.totals.jobs < W.jobs) return `They want shippers with ${W.jobs} finished deliveries. You have ${s.totals.jobs}`;
-  if (s.cash < W.cash) return `You need at least $${W.cash} for the road`; if (s.note && s.note.miss) return 'Catch up on your vehicle loan first'; return q.next > s.t ? 'The next show has not started yet' : '';
+  if (s.show) return 'You are on the show already'; if (s.trip) return 'Park in a city first'; if (s.jobs.length) return 'Finish or cancel your booked jobs first'; if (s.totals.jobs < W.jobs) return `They want shippers with ${W.jobs} finished deliveries. You have ${s.totals.jobs}`;
+  if (s.cash < W.cash) return `You need at least $${W.cash} for the road`; if (s.note && s.note.miss) return 'Catch up on your vehicle loan first'; return '';
 }
-// Pickup cities are fixed before anybody bids, so they can be announced early. A shared week draws everything from the real week's number, the same for every player
+// Pickup cities are fixed before anybody bids, so they can be announced early.
 // Weeks begun before v0.20 (no S.one) keep their three auctions
 const roundsOf = S => S && !S.one ? W.before : W.rounds;
-const cityList = (s, n, week) => { const old = s.show && !s.show.one, L = roundsOf(s.show); const r = G.rng(week ? week * 8713 + 11 : s.seed * 41 + n * 6151 + 3), o = []; r(); return L.map(q => Array.from({ length: q[1] + (old ? 1 : 2) }, () => { let c; do c = any(r, G.names); while (o.includes(c)); o.push(c); return c; })); };
-// how many shipments a round has. A big cast adds one, except in a shared week
-const count = (S, k) => roundsOf(S)[k][1] + (S.week ? 0 : (S.cast.length > 5 ? 1 : 0) + (S.one && S.cast.length > 6 ? 1 : 0) - (S.cast.length < 3 ? 1 : 0));
+const cityList = (s, n) => { const old = s.show && !s.show.one, L = roundsOf(s.show); const r = G.rng(s.seed * 41 + n * 6151 + 3), o = []; r(); return L.map(q => Array.from({ length: q[1] + (old ? 1 : 2) }, () => { let c; do c = any(r, G.names); while (o.includes(c)); o.push(c); return c; })); };
+// how many shipments a round has. A big cast adds one
+const count = (S, k) => roundsOf(S)[k][1] + (S.cast.length > 5 ? 1 : 0) + (S.one && S.cast.length > 6 ? 1 : 0) - (S.cast.length < 3 ? 1 : 0);
 // { at, cities } for the next auction once it is announced: the first one of the coming show, or a later one while you are on it
-function ahead(s, week) {
-  const S = s.show, q = s.shows || { n: 0, next: 0 }; if (S) { const t = nextRound(s); return t && t - s.t <= W.ahead * 60 ? { at: t, cities: cityList(s, S.n, S.week)[S.next].slice(0, count(S, S.next)) } : null; }
-  return (q.next || 0) - s.t <= W.soon * 1440 ? { at: Math.max(s.t, q.next || 0), cities: cityList(s, q.n + 1, week)[0].slice(0, W.rounds[0][1]) } : null;
+function ahead(s) {
+  const S = s.show, q = s.shows || { n: 0 }; if (S) { const t = nextRound(s); return t && t - s.t <= W.ahead * 60 ? { at: t, cities: cityList(s, S.n)[S.next].slice(0, count(S, S.next)) } : null; }
+  return { at: s.t, cities: cityList(s, q.n + 1)[0].slice(0, W.rounds[0][1]) };
 }
-// one try a week in each career
-const sharedNo = (s, week) => s.shows && s.shows.shared && s.shows.shared.week === week ? 'You have already played this shared week' : '';
-// everybody starts the week rested: full energy, and all legal driving hours available. Once a show. Weeks begun before v0.20.3 get it when the career is opened (modern in engine.js)
-function refresh(s) { if (!s.show || s.show.rested) return; s.show.rested = 1; s.energy = 100; s.drove = 0; s.naps = 0; G.log(s, 'SHOW-13', 'Fully rested for Haul or Nothing, with all your legal driving hours'); }
-function join(s, week) {
-  const no = joinNo(s) || (week ? sharedNo(s, week) : ''); if (no) return no; const q = s.shows = s.shows || { n: 0, wins: 0, met: {}, recent: [], hist: [] }, r = G.rng(s.seed * 31 + Math.floor(s.t) + q.n * 7717); r(); q.n++;
+// everybody starts the week rested: full energy, and all legal driving hours available. Once a show, and at most once a day, so that joining and leaving is no way to skip sleep. Weeks begun before v0.20.3 get it when the career is opened (modern in engine.js)
+function refresh(s) { if (!s.show || s.show.rested) return; s.show.rested = 1; if (s.shows) s.shows.rest = Math.round(s.t); s.energy = 100; s.drove = 0; s.naps = 0; G.log(s, 'SHOW-13', 'Fully rested for Haul or Nothing, with all your legal driving hours'); }
+// A show only ever starts here, when the player asks for it. There is no wait between shows
+function join(s) {
+  const no = joinNo(s); if (no) return no; const q = s.shows = s.shows || { n: 0, wins: 0, met: {}, recent: [], hist: [] }, r = G.rng(s.seed * 31 + Math.floor(s.t) + q.n * 7717); r(); q.n++;
   const cast = casting(s, q, r), ids = cast.map(c => c.id); q.recent = [...ids, ...q.recent].slice(0, 25);
-  s.show = { one: 1, n: q.n, t0: s.t, end: s.t + W.days * 1440, k: Math.floor(r() * 1e9), next: 0, live: false, lots: [], side: [], sided: 0, sideAt: 0, led: {}, done: [], news: [], cash0: s.cash, intro: true, cast, ...(week ? { week } : {}) };
-  G.log(s, 'SHOW-1', `Joined Haul or Nothing number ${q.n} against ${ids.map(id => CAST[id].name).join(', ')}`); refresh(s); tick(s); return '';
+  s.show = { one: 1, n: q.n, t0: s.t, end: s.t + W.days * 1440, k: Math.floor(r() * 1e9), next: 0, live: false, lots: [], side: [], sided: 0, sideAt: 0, led: {}, done: [], news: [], cash0: s.cash, intro: true, cast };
+  G.log(s, 'SHOW-1', `Joined Haul or Nothing number ${q.n} against ${ids.map(id => CAST[id].name).join(', ')}`); if (s.t - q.rest < 1440) s.show.rested = 1; refresh(s); tick(s); return '';
 }
 // who gets the call: drivers from the living world, as they are today. Good records and past winners come up more, with first-timers mixed in.
 // The number of rivals is all over the place in the first shows and then settles
 function casting(s, q, r) {
-  const X = root.WORLD; X.tick(s); const w = s.npc, n = W.cast, ids = [], last = q.recent.slice(0, 7), ready = w.d.filter(d => d.n >= Math.min(5, Math.max(1, Math.floor(s.t / 1440) - 1)));
+  const X = root.WORLD; X.tick(s); const w = s.npc, n = W.cast, ids = [], last = q.recent.slice(0, 7), free = w.d.filter(d => !(d.till > s.t)), all = free.length >= n ? free : w.d, ready = all.filter(d => d.n >= Math.min(5, Math.max(1, Math.floor(s.t / 1440) - 1)));
   const weight = d => { const h = d.sh || [0, 0, 9]; return (1 + h[1] * 4 + (h[0] && h[2] <= 2 ? 1.5 : 0) + Math.min(4, d.got / 25000) + Math.max(0, d.r - 4.4) * 2) * (last.includes(d.id) ? h[1] ? 0.5 : 0.12 : 1); };
   const draw = L => { L = L.filter(d => !ids.includes(d.id)); if (!L.length) return; let x = r() * L.reduce((t, d) => t + weight(d), 0); const d = L.find(d => (x -= weight(d)) <= 0) || L[0]; ids.push(d.id); };
-  if (r() < W.brandNew && w.d.length <= X.goal(s)) { const d = X.arrive(s, r); if (d) ids.push(d.id); X.nextNew(s, r); } else if (r() < W.fresh) draw(ready.filter(d => !d.sh)); while (ids.length < n) { const k = ids.length; draw(ready); if (ids.length === k) draw(w.d); if (ids.length === k) break; }
-  return ids.sort(() => r() - 0.5).map(id => { const d = X.find(s, id); d.show = true; if (d.q) d.at = d.q.to; const h = d.sh || [0, 0, 0]; return { id, at: d.at, free: s.t, t0: s.t, runs: [], bill: vehOf(d.v).week, v: d.v, t: d.t || null, r: d.n >= 5 ? Math.round(d.r * 100) / 100 : 0, n: d.n, got: d.got, cdl: d.cdl || 0, sh: [...h] }; });
+  if (r() < W.brandNew && w.d.length <= X.goal(s)) { const d = X.arrive(s, r); if (d) ids.push(d.id); X.nextNew(s, r); } else if (r() < W.fresh) draw(ready.filter(d => !d.sh)); while (ids.length < n) { const k = ids.length; draw(ready); if (ids.length === k) draw(all); if (ids.length === k) break; }
+  return ids.sort(() => r() - 0.5).map(id => { const d = X.find(s, id); d.show = true; delete d.till; if (d.q) d.at = d.q.to; const h = d.sh || [0, 0, 0]; return { id, at: d.at, free: s.t, t0: s.t, runs: [], bill: vehOf(d.v).week, v: d.v, t: d.t || null, r: d.n >= 5 ? Math.round(d.r * 100) / 100 : 0, n: d.n, got: d.got, cdl: d.cdl || 0, sh: [...h] }; });
 }
 // their careers go on from here, with the week's money, miles and reviews in them
 function home(s, S, L) {
-  const X = root.WORLD; if (!s.npc) return; S.cast.forEach(c => { const d = X.find(s, c.id); if (!d || !d.show) return; delete d.show; const i = L.findIndex(x => x.id === c.id), won = i ? 0 : 1, had = c.runs.length, prize = had ? W.prize[i] || 0 : 0; if (d.q) { const l = X.results(d, X.dice(s.npc)), n = X.net(d, l); d.cash += n; X.book(d, l); delete d.q; }
+  const X = root.WORLD; if (!s.npc) return; S.cast.forEach(c => { const d = X.find(s, c.id); if (!d || !d.show) return; delete d.show; if (S.end > s.t) d.till = S.end; /* their week goes on when yours ends early */ const i = L.findIndex(x => x.id === c.id), won = i ? 0 : 1, had = c.runs.length, prize = had ? W.prize[i] || 0 : 0; if (d.q) { const l = X.results(d, X.dice(s.npc)), n = X.net(d, l); d.cash += n; X.book(d, l); delete d.q; }
     d.cash = Math.round(d.cash + L[i].net + prize); c.runs.forEach(q => { d.n++; d.got += Math.max(0, Math.round(q.pay - q.cut - q.hit)); d.mi += Math.round(q.dead + q.mi); const st = clamp(5 - q.late - (q.hit ? 2 : 0), 1, 5); d.r = Math.round((d.r + (st - d.r) * Math.max(1 / d.n, 0.05)) * 1000) / 1000; });
     d.at = c.at; d.seen = Math.round(s.t); const h = d.sh || [0, 0, 99]; d.sh = [h[0] + 1, h[1] + won, Math.min(h[2], i + 1)]; d.next = Math.round(Math.max(s.t, c.free) + 60 + i * 45); s.npc.next = 0; X.tell(s, d, 'show', won ? 'Won Haul or Nothing' : `Came ${i + 1}${['', 'st', 'nd', 'rd'][i + 1] || 'th'} on Haul or Nothing`); });
 }
@@ -82,16 +81,6 @@ const mine = (s, lot) => { const q = tail(s), p = plan({ at: q.at, t: s.t, v: G.
 const nearest = (s, j) => [{ id: 'you', mi: miles(tail(s).at, j.from) }, ...s.show.cast.map(c => ({ id: c.id, mi: miles(c.at, j.from) }))].sort((a, b) => a.mi - b.mi);
 
 /* ---------- SHOW-3: the shipments of the week ---------- */
-// A shared week's shipment: nothing about the player or their rivals goes into it. mid = a usual trip from a few hundred miles away
-function sharedLot(s, k, i) {
-  const S = s.show, from = cityList(s, 0, S.week)[k][i], r = G.rng(S.week * 65537 + k * 977 + i * 131 + 7), used = []; r(); for (let a = 0; a < k; a++) S.lots.filter(l => l.r === a + 1).forEach(l => used.push(l.key)); S.lots.filter(l => l.r === k + 1).forEach(l => used.push(l.key));
-  const van = vehOf('Old cargo van'), can = (v, t) => G.rigLaw(v, t) < 2, home = G.names.filter(c => c !== from).sort((a, b) => Math.abs(miles(a, from) - 400) - Math.abs(miles(b, from) - 400))[0], o = { at: home, t: 0, v: van, t0: null, can };
-  for (let x = 0; x < 400; x++) {
-    const key = any(r, KEYS), num = 1 + Math.floor(r() * 1e6), n0 = 1 + Math.floor(r() * 1e8); if (used.includes(key)) continue; const j = G.makeJob(n0, 4242, 0, 0, `${key}-${num}`, from); if (!j || j.from === j.to || j.mi < 220 || j.mi > 1300) continue; const p = plan(o, j); if (!p || p.wait > 40) continue;
-    const hrs = Math.round(p.hrs * uni(r, 1.05, 1.4) + uni(r, 2, 10) + (S.one && i % 2 ? uni(r, ...W.roomy) : 0)); if (hrs > W.days * 24 - roundsOf(S)[k][0] - 1) continue; j.n = s.nextJob++; return lotOf(s, r, j, key, hrs, (p.sum + p.wage), o, can);
-  }
-  return null;
-}
 // the parts every shipment gets: who pays for equipment, what the listing got wrong, and the opening price
 function lotOf(s, r, j, key, hrs, mid, o, can) {
   delete j.rare; delete j.rid; Object.assign(j, { show: true, minr: 0, minj: 0, need: Math.min(5, j.need), post: Math.round(s.t) }); if (j.gearCost && r() < 0.5) { j.payer = 'you'; j.yours = j.gearCost; } twistOf(r, j, can);
@@ -122,8 +111,8 @@ const vehOf = n => D.vehicles.find(v => v.name === n), trlOf = n => D.trailers.f
 
 /* ---------- SHOW-4: the auction. Bids go down. Every tap of the player's is one beat ---------- */
 function openRound(s) {
-  const S = s.show, r = dice(s), k = S.next, n = count(S, k), where = cityList(s, S.n, S.week)[k]; S.next++; S.lots.forEach(l => { if (l.st === 'up') l.st = 'none'; }); let made = 0;
-  for (let i = 0; i < n; i++) { const l = S.week ? sharedLot(s, k, i) : makeLot(s, r, where[i], S.one && i % 2); if (l) { l.cur = l.open; l.r = S.next; S.lots.push(l); made++; } }
+  const S = s.show, r = dice(s), k = S.next, n = count(S, k), where = cityList(s, S.n)[k]; S.next++; S.lots.forEach(l => { if (l.st === 'up') l.st = 'none'; }); let made = 0;
+  for (let i = 0; i < n; i++) { const l = makeLot(s, r, where[i], S.one && i % 2); if (l) { l.cur = l.open; l.r = S.next; S.lots.push(l); made++; } }
   if (made) { S.live = true; floors(s, liveLot(s), r); G.log(s, 'SHOW-4', `Auction ${S.next} opened with ${made} shipments`); }
 }
 const liveLot = s => s.show && s.show.live ? s.show.lots.find(l => l.st === 'up') : null;
@@ -254,9 +243,9 @@ function finish(s) {
   const L = [{ id: 'you', led, lots: S.lots.filter(l => l.by === 'you').length, late: S.done.reduce((a, d) => a + d.late + d.claim, 0) }, ...S.cast.map(c => ({ id: c.id, led: books(c, S.end, true), lots: c.runs.length, late: c.runs.filter(x => x.drop <= S.end).reduce((a, x) => a + x.cut + x.hit, 0) }))]; L.forEach(x => x.net = Math.round(total(x.led))); L.sort((a, b) => b.net - a.net);
   const rank = L.findIndex(x => x.id === 'you') + 1, prize = S.done.some(d => !d.side) ? W.prize[rank - 1] || 0 : 0, r = dice(s); L.forEach((x, i) => { x.say = x.id !== 'you' ? line(r, x.id, i ? 'x' : 'v') : root.ME ? root.ME.say(s, i ? 'x' : 'v', [], S.n) : ''; });
   L.forEach((x, i) => { if (x.id === 'you') return; const m = q.met[x.id] = q.met[x.id] || { n: 0, up: 0 }; m.n++; if (i + 1 > rank) m.up++; }); // up = times you finished ahead of them
-  s.finale = { n: S.n, rank, prize, L, t: Math.round(s.t), left: out.length, rented: !!back, sold: S.lots.map(l => ({ item: l.j.title, by: l.by || '', price: l.price || 0 })) }; q.last = s.finale; q.hist.unshift({ n: S.n, rank, net: L[rank - 1].net, prize, top: L[0].id, t: Math.round(s.t) }); q.hist = q.hist.slice(0, 40); if (rank === 1 && prize) q.wins++; q.next = s.t + W.gap * 1440;
-  if (S.week) { q.shared = { week: S.week, net: L[rank - 1].net, rank, of: L.length }; s.finale.week = S.week; } s.show = null; home(s, S, L); if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
+  s.finale = { n: S.n, rank, prize, L, t: Math.round(s.t), left: out.length, rented: !!back, sold: S.lots.map(l => ({ item: l.j.title, by: l.by || '', price: l.price || 0 })) }; q.last = s.finale; q.hist.unshift({ n: S.n, rank, net: L[rank - 1].net, prize, top: L[0].id, t: Math.round(s.t) }); q.hist = q.hist.slice(0, 40); if (rank === 1 && prize) q.wins++;
+  s.show = null; home(s, S, L); if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
   if (prize) G.cash(s, prize, 'SHOW-9', `Haul or Nothing prize, place ${rank}`); G.log(s, 'SHOW-9', `Finished ${rank} of ${L.length} with $${L[rank - 1].net} profit`); G.fillBoard(s);
 }
-root.SHOW = { refresh, ahead, sharedNo, cityList, CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, stepOf, nextBid, winBid, fav, bid, start, run: run1, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
+root.SHOW = { refresh, ahead, cityList, CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, stepOf, nextBid, winBid, fav, bid, start, run: run1, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
 })(typeof window !== 'undefined' ? window : globalThis);
