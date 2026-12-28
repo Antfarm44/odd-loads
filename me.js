@@ -34,7 +34,7 @@ const VOICE = {
 // what stands out most comes first. Asking for different words moves on to the next one that still suits you
 function suits(s, N) {
   if (s.reviews.filter(r => r.d && r.d.done).length < W.least * 2 && s.totals.jobs < W.least * 2) return ['green'];
-  const q = s.shows || {}, S = { careful: (N.c - 0.9) / 0.07, rough: (0.74 - N.c) / 0.12, quick: (N.s - 1.03) / 0.07, slow: (0.95 - N.s) / 0.07, sharp: (N.k - 0.82) / 0.1, loose: (0.66 - N.k) / 0.1, champ: q.wins ? 0.5 + q.wins / Math.max(1, q.n) : 0, easy: 0.3 };
+  const q = s.shows || {}, S = { careful: (N.c - 0.9) / 0.07, rough: (0.74 - N.c) / 0.12, quick: (N.s - 1.03) / 0.07, slow: (0.95 - N.s) / 0.07, sharp: (N.k - 0.82) / 0.1, loose: (0.66 - N.k) / 0.1, champ: q.wins ? 0.5 + q.wins / Math.max(1, q.n - (q.sat || 0)) : 0, easy: 0.3 };
   return Object.keys(S).filter(k => S[k] > 0).sort((a, b) => S[b] - S[a]).slice(0, 4);
 }
 // other words are always other words: once every personality that suits you has had a turn, each moves on to its next line

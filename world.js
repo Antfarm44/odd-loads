@@ -104,8 +104,8 @@ function share(s, d, r, at, t, seq, aboard, count, rate, per) {
   if (!best) return null; s.board.splice(k, 1); w.took = (w.took || 0) + 1; const x = load(s, d, best.j, r); best.f.S.forEach(q => { if (q.x === best.x) q.x = x; }); return { ...best.f, x, yours: best.j.yours || 0 };
 }
 // times and money for the whole trip, worked out again whenever something is added
-function plan(d, seq, T) { seq.forEach((q, i) => { q.x[q.k] = Math.round(T[i]); }); seq.forEach(q => { if (q.x.m === 'gone') q.x.d = q.x.p; }); const q = d.q, z = seq[seq.length - 1]; q.to = z.c; q.drop = Math.round(T[T.length - 1]);
-  let slow = 0; if (q.bad && q.bad[2]) { let was = q.t0, hit = seq.length - 1; for (let i = 0; i < seq.length; i++) if (T[i] > q.bad[0]) { hit = i; was = Math.max(q.now || q.t0, i ? T[i - 1] : 0); break; } if (q.bad[0] >= (q.now || q.t0)) { slow = q.bad[2]; if (q.bad[0] < was) q.bad[0] = Math.round((was + T[hit]) / 2); seq.slice(hit).forEach(y => { y.x[y.k] = Math.round(y.x[y.k] + slow); }); q.drop = Math.round(q.drop + slow); } } }
+function plan(d, seq, T) { seq.forEach((q, i) => { q.x[q.k] = Math.round(T[i]); }); const q = d.q, z = seq[seq.length - 1]; q.to = z.c; q.drop = Math.round(T[T.length - 1]);
+  let slow = 0; if (q.bad && q.bad[2]) { let was = q.t0, hit = seq.length - 1; for (let i = 0; i < seq.length; i++) if (T[i] > q.bad[0]) { hit = i; was = Math.max(q.now || q.t0, i ? T[i - 1] : 0); break; } if (q.bad[0] >= (q.now || q.t0)) { slow = q.bad[2]; if (q.bad[0] < was) q.bad[0] = Math.round((was + T[hit]) / 2); seq.slice(hit).forEach(y => { y.x[y.k] = Math.round(y.x[y.k] + slow); }); q.drop = Math.round(q.drop + slow); } } seq.forEach(y => { if (y.x.m === 'gone') y.x.d = y.x.p; }); }
 const worthNow = x => x.pay * (1 - (x.d > x.due ? 0.2 : 0) - (x.h || 0)) - (x.m === 'gone' ? 0 : x.f || 0), next = (q, t) => { const L = Y.stops(q.l).filter(x => x.t > t + 1); return L.length ? L[0].t : q.drop; };
 function send(s, d, r) {
   const own = d.co && root.CONTRACT ? root.CONTRACT.forDriver(s, d) : null, j = own || choose(s, d, r), C = CAST[d.id]; if (!j) { d.next = Math.round(s.t + uni(r, 3, 9) * 60); if (r() < 0.4) d.at = any(r, G.names.filter(c => miles(d.at, c) < 260)) || d.at; return; }
@@ -125,8 +125,15 @@ function stop(s, d, r) {
 }
 // deliveries, earnings and reviews in the books. Something they left behind is not a delivery, but the customer remembers
 const book = (d, L) => L.forEach(x => { if (x[0].m !== 'gone') { d.n++; d.got += Math.max(0, x[2]); } d.r = Math.round((d.r + (x[1] - d.r) * Math.max(1 / Math.max(1, d.n), 0.05)) * 1000) / 1000; });
+// What customers think of somebody when nothing goes wrong, from 3 to 5: how careful they are, what the cast file says about them, and a bit that is just their manner. Worked out from the id, so nothing is saved
+const hash1 = x => { let h = 2166136261; for (const c of x) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; return ((h ^ h >>> 13) >>> 0) / 4294967296; };
+const manner = id => { const C = CAST[id], M = W.manner; return clamp(M.mid + (C.r - 4.57) * M.r + (C.c - 0.77) * M.c + (hash1(id + 'manner') - 0.5) * M.own, M.low, M.top); };
+// the stars for one delivery, with whatever went wrong taken off
+const starsFor = (id, off, r) => { const x = manner(id) - off, n = Math.floor(x); return clamp(n + (r() < x - n ? 1 : 0), 1, 5); };
+// careers from before v0.26, when everybody had about 4.7: once, their record is moved to what customers would have said
+function remark(s) { const w = s.npc; w.mark = 1; w.d.forEach(d => { if (d.n) d.r = clamp(Math.round((d.r + manner(d.id) - 4.8) * 1000) / 1000, 1, 5); }); if (s.show) s.show.cast.forEach(c => { const d = find(s, c.id); if (c.r && d) c.r = Math.round(d.r * 100) / 100; }); }
 // how a finished trip went: [load, stars, what it paid]
-const results = (d, r) => d.q.l ? d.q.l.map(x => [x, clamp(Math.round(4.9 - (x.d > x.due ? 1.3 : 0) - (x.h || 0) * 5 - (r() < (1 - CAST[d.id].c) * 0.35 ? 1 : 0) - (x.m === 'gone' ? 2.4 : x.m === 'short' ? 1.5 : 0)), 1, 5), Math.round(worthNow(x))]) : [[{ w: d.q.low, d: d.q.drop, c: d.q.con }, d.q.st, d.q.pay]];
+const results = (d, r) => d.q.l ? d.q.l.map(x => [x, starsFor(d.id, (x.d > x.due ? 1.3 : 0) + (x.h || 0) * 5 + (x.m === 'gone' ? 2.4 : x.m === 'short' ? 1.5 : 0), r), Math.round(worthNow(x))]) : [[{ w: d.q.low, d: d.q.drop, c: d.q.con }, d.q.st, d.q.pay]];
 const profit = q => q.l ? q.l.reduce((a, x) => a + worthNow(x), 0) - q.cost : q.net; // what a trip will make, reviews aside
 const net = (d, L) => d.q.l ? L.reduce((a, x) => a + x[2], 0) - d.q.cost : d.q.net;
 /* ---------- NPC-7: companies of their own ---------- */
@@ -152,10 +159,10 @@ function turn(s, d, r) {
 }
 
 /* ---------- NPC-5: the clock ---------- */
-function begin(s) { s.npc = { k: (s.seed * 131 + Math.floor(s.t) * 7 + 5) % 2147483648, next: 0, newAt: 0, n: 0, fit: 1, d: [], gone: {}, news: [] }; const w = s.npc, r = dice(w); const L = Object.keys(WANT), who = []; while (who.length < W.first) { const id = any(r, IDS.filter(x => !who.includes(x) && (who.length >= L.length * 2 || CAST[x].love === L[who.length % L.length]))); who.push(id); } who.forEach(id => arrive(s, r, id)); // a couple of people for every kind of work, then anyone
+function begin(s) { s.npc = { k: (s.seed * 131 + Math.floor(s.t) * 7 + 5) % 2147483648, next: 0, newAt: 0, n: 0, fit: 1, mark: 1, d: [], gone: {}, news: [] }; const w = s.npc, r = dice(w); const L = Object.keys(WANT), who = []; while (who.length < W.first) { const id = any(r, IDS.filter(x => !who.includes(x) && (who.length >= L.length * 2 || CAST[x].love === L[who.length % L.length]))); who.push(id); } who.forEach(id => arrive(s, r, id)); // a couple of people for every kind of work, then anyone
   w.news = []; nextNew(s, r); }
 function tick(s) {
-  if (!s.npc) begin(s); const w = s.npc; if (!w.fit) thin(s); if (s.co) root.COMPANY.check(s); if (s.t < w.next) return; const now = s.t; let g = 0;
+  if (!s.npc) begin(s); const w = s.npc; if (!w.fit) thin(s); if (!w.mark) remark(s); if (s.co) root.COMPANY.check(s); if (s.t < w.next) return; const now = s.t; let g = 0;
   // a long sleep is lived through in order, one event at a time
   while (g++ < 5000) { let d = null; for (const x of w.d) if (!x.show && x.next <= now && (!d || x.next < d.next)) d = x; const due = s.co ? s.co.due : Infinity, at = Math.min(d ? d.next : Infinity, w.newAt, due); if (at > now) break; s.t = Math.max(at, now - 14 * DAY); const r = dice(w); if (due === at) { root.COMPANY.settle(s, r); continue; }
     if (d && d.next <= w.newAt) { turn(s, d, r); if (d.next <= s.t) d.next = Math.round(s.t + 60); } else { if (w.d.length < goal(s)) arrive(s, r); nextNew(s, r); } }
@@ -174,5 +181,5 @@ function doing(d, t) { const q = d.q, c = x => x.slice(0, -4); if (!q) return `T
   if (q.l) { const x = Y.stops(q.l).find(x => t < x.t), w = where(d, t), L = q.l.filter(x => t >= x.p && t < x.d), n = L.length - 1; if (!x) return `Unloading in ${c(q.to)}`; if (x.k === 'p') return L.length ? `Hauling ${L.length > 1 ? `${L.length} loads` : some(L[0].w)}, ${w.at === x.c ? `loading more in ${c(x.c)}` : `stopping in ${c(x.c)} for another`}` : w.at === x.c ? `Loading in ${c(x.c)}` : `Driving to ${c(x.c)} for a pickup`; return `Hauling ${some(x.x.w)} to ${c(x.c)}${n > 0 ? `, with ${n} more ${n > 1 ? 'loads' : 'load'} on board` : ''}`; }
   if (t < q.pick) return q.from0 === q.from ? `Loading in ${c(q.from)}` : `Driving to ${c(q.from)} for a pickup`; return `Hauling ${some(q.low)} to ${c(q.to)}`; }
 const story = (d, t) => { const L = d.log.slice(); if (d.q && d.q.bad && t >= d.q.bad[0]) L.unshift([d.q.bad[0], 'x', d.q.bad[1]]); if (d.q && d.q.l) d.q.l.forEach(x => { if (x.m && t >= slipAt(x)) L.unshift([slipAt(x), 'x', slipText(x)]); }); return L.sort((a, b) => b[0] - a[0]); };
-root.WORLD = { profit, crew, book, dice, loads, way, results, net, CAST, tick, find, where, doing, story, word, ladder, nextRig, stage, rigsOf, arrive, nextNew, goal, tell, dice, some, V, T };
+root.WORLD = { profit, crew, book, dice, loads, way, results, starsFor, manner, net, CAST, tick, find, where, doing, story, word, ladder, nextRig, stage, rigsOf, arrive, nextNew, goal, tell, dice, some, V, T };
 })(typeof window !== 'undefined' ? window : globalThis);

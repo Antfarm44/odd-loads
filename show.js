@@ -26,7 +26,7 @@ function ahead(s) {
   return { at: s.t, cities: cityList(s, q.n + 1)[0].slice(0, W.rounds[0][1]) };
 }
 // everybody starts the week rested: full energy, and all legal driving hours available. Once a show, and at most once a day, so that joining and leaving is no way to skip sleep. Weeks begun before v0.20.3 get it when the career is opened (modern in engine.js)
-function refresh(s) { if (!s.show || s.show.rested) return; s.show.rested = 1; if (s.shows) s.shows.rest = Math.round(s.t); s.energy = 100; s.drove = 0; s.naps = 0; G.log(s, 'SHOW-13', 'Fully rested for Haul or Nothing, with all your legal driving hours'); }
+function refresh(s) { if (!s.show || s.show.rested) return; s.show.rested = 1; s.show.was = [s.energy, s.drove, s.naps, (s.shows || {}).rest]; if (s.shows) s.shows.rest = Math.round(s.t); s.energy = 100; s.drove = 0; s.naps = 0; G.log(s, 'SHOW-13', 'Fully rested for Haul or Nothing, with all your legal driving hours'); }
 // A show only ever starts here, when the player asks for it. There is no wait between shows
 function join(s) {
   const no = joinNo(s); if (no) return no; const q = s.shows = s.shows || { n: 0, wins: 0, met: {}, recent: [], hist: [] }, r = G.rng(s.seed * 31 + Math.floor(s.t) + q.n * 7717); r(); q.n++;
@@ -38,15 +38,15 @@ function join(s) {
 // The number of rivals is all over the place in the first shows and then settles
 function casting(s, q, r) {
   const X = root.WORLD; X.tick(s); const w = s.npc, n = W.cast, ids = [], last = q.recent.slice(0, 7), free = w.d.filter(d => !(d.till > s.t)), all = free.length >= n ? free : w.d, ready = all.filter(d => d.n >= Math.min(5, Math.max(1, Math.floor(s.t / 1440) - 1)));
-  const weight = d => { const h = d.sh || [0, 0, 9]; return (1 + h[1] * 4 + (h[0] && h[2] <= 2 ? 1.5 : 0) + Math.min(4, d.got / 25000) + Math.max(0, d.r - 4.4) * 2) * (last.includes(d.id) ? h[1] ? 0.5 : 0.12 : 1); };
+  const weight = d => { const h = d.sh || [0, 0, 9]; return (1 + h[1] * 4 + (h[0] && h[2] <= 2 ? 1.5 : 0) + Math.min(4, d.got / 25000) + Math.max(0, d.r - 4) * 0.8) * (last.includes(d.id) ? h[1] ? 0.5 : 0.12 : 1); };
   const draw = L => { L = L.filter(d => !ids.includes(d.id)); if (!L.length) return; let x = r() * L.reduce((t, d) => t + weight(d), 0); const d = L.find(d => (x -= weight(d)) <= 0) || L[0]; ids.push(d.id); };
   if (r() < W.brandNew && w.d.length <= X.goal(s)) { const d = X.arrive(s, r); if (d) ids.push(d.id); X.nextNew(s, r); } else if (r() < W.fresh) draw(ready.filter(d => !d.sh)); while (ids.length < n) { const k = ids.length; draw(ready); if (ids.length === k) draw(all); if (ids.length === k) break; }
   return ids.sort(() => r() - 0.5).map(id => { const d = X.find(s, id); d.show = true; delete d.till; if (d.q) d.at = d.q.to; const h = d.sh || [0, 0, 0]; return { id, at: d.at, free: s.t, t0: s.t, runs: [], bill: vehOf(d.v).week, v: d.v, t: d.t || null, r: d.n >= 5 ? Math.round(d.r * 100) / 100 : 0, n: d.n, got: d.got, cdl: d.cdl || 0, sh: [...h] }; });
 }
 // their careers go on from here, with the week's money, miles and reviews in them
 function home(s, S, L) {
-  const X = root.WORLD; if (!s.npc) return; S.cast.forEach(c => { const d = X.find(s, c.id); if (!d || !d.show) return; delete d.show; if (S.end > s.t) d.till = S.end; /* their week goes on when yours ends early */ const i = L.findIndex(x => x.id === c.id), won = i ? 0 : 1, had = c.runs.length, prize = had ? W.prize[i] || 0 : 0; if (d.q) { const l = X.results(d, X.dice(s.npc)), n = X.net(d, l); d.cash += n; X.book(d, l); delete d.q; }
-    d.cash = Math.round(d.cash + L[i].net + prize); c.runs.forEach(q => { d.n++; d.got += Math.max(0, Math.round(q.pay - q.cut - q.hit)); d.mi += Math.round(q.dead + q.mi); const st = clamp(5 - q.late - (q.hit ? 2 : 0), 1, 5); d.r = Math.round((d.r + (st - d.r) * Math.max(1 / d.n, 0.05)) * 1000) / 1000; });
+  const X = root.WORLD; if (!s.npc) return; const r = X.dice(s.npc); S.cast.forEach(c => { const d = X.find(s, c.id); if (!d || !d.show) return; delete d.show; if (S.end > s.t) d.till = S.end; /* their week goes on when yours ends early */ const i = L.findIndex(x => x.id === c.id), won = i ? 0 : 1, had = c.runs.length, prize = had ? W.prize[i] || 0 : 0; if (d.q) { const l = X.results(d, X.dice(s.npc)), n = X.net(d, l); d.cash += n; X.book(d, l); delete d.q; }
+    d.cash = Math.round(d.cash + L[i].net + prize); c.runs.forEach(q => { d.n++; d.got += Math.max(0, Math.round(q.pay - q.cut - q.hit)); d.mi += Math.round(q.dead + q.mi); const st = X.starsFor(c.id, q.late + (q.hit ? 2 : 0), r); d.r = Math.round((d.r + (st - d.r) * Math.max(1 / d.n, 0.05)) * 1000) / 1000; });
     d.at = c.at; d.seen = Math.round(s.t); const h = d.sh || [0, 0, 99]; d.sh = [h[0] + 1, h[1] + won, Math.min(h[2], i + 1)]; d.next = Math.round(Math.max(s.t, c.free) + 60 + i * 45); s.npc.next = 0; X.tell(s, d, 'show', won ? 'Won Haul or Nothing' : `Came ${i + 1}${['', 'st', 'nd', 'rd'][i + 1] || 'th'} on Haul or Nothing`); });
 }
 // a rival's own rig that week. Shows saved before the living world use the rig in their description
@@ -109,7 +109,7 @@ function makeLot(s, r, city, roomy) {
 }
 const vehOf = n => D.vehicles.find(v => v.name === n), trlOf = n => D.trailers.find(t => t.name === n);
 
-/* ---------- SHOW-4: the auction. Bids go down. Every tap of the player's is one beat ---------- */
+/* ---------- SHOW-4: the auction. Bids go down, and everybody can match the lowest one or go under it ---------- */
 function openRound(s) {
   const S = s.show, r = dice(s), k = S.next, n = count(S, k), where = cityList(s, S.n)[k]; S.next++; S.lots.forEach(l => { if (l.st === 'up') l.st = 'none'; }); let made = 0;
   for (let i = 0; i < n; i++) { const l = makeLot(s, r, where[i], S.one && i % 2); if (l) { l.cur = l.open; l.r = S.next; S.lots.push(l); made++; } }
@@ -122,47 +122,61 @@ function floors(s, l, r) {
     const hrs = busy + p.hrs, over = Math.max(0, hrs - l.hrs), risk = over > 0 ? 1 + Math.ceil(over / 24) * W.late * C.k : 1; if (over > 30 || busy > (s.show.one ? W.busy : 36) || s.t + hrs * 60 > s.show.end) { l.out.push(c.id); return; }
     l.f[c.id] = Math.round((p.sum + p.wage) * (1 + C.g) * risk * clamp(1 + (1 - C.k) * G.norm(r) * 0.4, 0.55, 1.7) * (LOVE[l.key] === C.love ? 0.88 : 1)); });
 }
-const stepOf = l => Math.max(10, rnd5(l.cur * 0.035)), nextBid = l => l.lead ? rnd5(l.cur - stepOf(l)) : l.cur;
 // something they have not said yet in this auction, or nothing
 const fresh = (r, l, id, k) => { const L = CAST[id].say[k].filter(x => !l.talk.some(q => q[1] === x)); return L.length ? any(r, L) : ''; };
 const talk = (l, who, t, amt) => { l.talk.push(amt ? [who, t, amt] : [who, t]); if (l.talk.length > 40) l.talk.shift(); };
 // The clock. l.clk = milliseconds left, and nothing ever adds to it. l.m = when each rival acts next, as time left on the clock.
-// Good judges like to wait for the last seconds. Everyone else bids early and answers when somebody goes under them
-const snipes = (r, id) => r() < 0.15 + CAST[id].k * 0.4, late1 = r => uni(r, 500, 5500);
-function start(s) { const l = liveLot(s); if (!l || l.clk !== undefined) return; const r = dice(s), T = W.clock * 1000; l.clk = T; l.m = {}; l.going = 0; s.show.cast.forEach(c => { if (!l.out.includes(c.id)) l.m[c.id] = Math.round(snipes(r, c.id) ? late1(r) : T * uni(r, 0.3, 0.96)); }); }
-// Ratings count. A bid looks dearer to the customer for every bit of rating below 4.8, so a slightly higher bid from somebody better can win. fav = who would get it right now, lead = who bid lowest
+// People bid all through it and answer within seconds. In some auctions one of them, l.sn, keeps a last bid for the end
+const BID = W.bids, soon = (l, r) => Math.round(l.clk - uni(r, ...BID.think));
+function start(s) {
+  const l = liveLot(s); if (!l || l.clk !== undefined) return; const r = dice(s), T = W.clock * 1000, L = s.show.cast.filter(c => !l.out.includes(c.id)); l.clk = T; l.m = {}; l.going = 0; L.forEach(c => { l.m[c.id] = Math.round(T * uni(r, ...BID.first)); });
+  if (L.length && r() < BID.snipe) { let x = r() * L.reduce((a, c) => a + CAST[c.id].k, 0); l.sn = (L.find(c => (x -= CAST[c.id].k) <= 0) || L[0]).id; }
+}
+// Ratings count. A bid looks dearer to the customer for every bit of rating below 4.8, so a slightly higher bid from somebody better can win, and on equal bids the better rating does. fav = who would get it right now, lead = who bid lowest
 const weight1 = (s, l, id) => 1 + Math.max(0, 4.8 - starsOf(s, id)) * W.stars * (l.picky ? 2 : 1), weigh = (s, l, id, amt) => amt * weight1(s, l, id);
-const fav = (s, l) => { let b = ''; for (const id in l.last) if (!b || (weigh(s, l, id, l.last[id]) - weigh(s, l, b, l.last[b]) || l.last[id] - l.last[b]) < 0) b = id; return b; };
-// the most somebody can bid and be the one the customer picks
-function winBid(s, l, id = 'you') { let x = nextBid(l); for (const o in l.last) if (o !== id) x = Math.min(x, Math.ceil(weigh(s, l, o, l.last[o]) / weight1(s, l, id) / 5) * 5 - 5); return Math.max(5, x); }
-const again = (l, id, r) => { l.m[id] = Math.round(l.clk > 9000 && snipes(r, id) ? late1(r) : l.clk - uni(r, 1000, 5500) * (l.clk < 9000 ? 0.45 : 1)); };
-function put(s, l, who, amt, r) { const was = fav(s, l); l.cur = amt; l.lead = who; l.last[who] = amt; const now = fav(s, l); if (was && was !== 'you' && was !== now) again(l, was, r); if (who !== 'you' && who !== now) again(l, who, r); }
+// would a new bid of amt from this one be picked over that one's bid as it stands? The earlier bid keeps it when nothing at all is between them
+const beats = (s, l, id, amt, o) => (Math.round((weigh(s, l, o, l.last[o]) - weigh(s, l, id, amt)) * 100) || l.last[o] - amt || starsOf(s, id) - starsOf(s, o)) > 0;
+const fav = (s, l) => { let b = ''; for (const id in l.last) if (!b || beats(s, l, id, l.last[id], b)) b = id; return b; };
+// the most somebody may enter: they can match the lowest bid but not go over it, and not over their own last one either
+const most = (l, id) => l.last[id] ? Math.min(l.cur, l.last[id] - 1) : l.cur;
+// the most they can bid and be the one the customer picks
+function winBid(s, l, id = 'you') { let x = most(l, id); for (const o in l.last) if (o !== id) { x = Math.min(x, Math.ceil(weigh(s, l, o, l.last[o]) / weight1(s, l, id)) + 1); while (x > 1 && !beats(s, l, id, x, o)) x--; } return Math.max(1, x); }
+function put(s, l, who, amt, r) {
+  const was = fav(s, l); delete l.last[who]; l.last[who] = amt; if (!l.lead || amt < l.cur) l.lead = who; l.cur = Math.min(l.cur, amt); const now = fav(s, l);
+  if (was && was !== 'you' && was !== now) again(l, was, r); if (who !== 'you' && who !== now) again(l, who, r);
+}
+// somebody has gone past them. They answer in a few seconds, but near the end most people let it go
+function again(l, id, r) { const t = soon(l, r); if (t >= BID.quiet) l.m[id] = t; else if (l.clk > BID.quiet) delete l.m[id]; else if (r() < BID.reply) l.m[id] = Math.round(l.clk - uni(r, 500, 1500)); }
 // your own words, from me.js
 const yours = (s, l, k) => root.ME ? root.ME.say(s, k, l.talk.filter(q => q[0] === 'you').map(q => q[1]), l.j.n) : '';
 function bid(s, amt) {
-  const l = liveLot(s); if (!l || l.clk === undefined) return 'The bidding is not open yet'; amt = Math.floor(+amt / 5) * 5; if (!(amt >= 50)) return 'Enter a bid'; if (fav(s, l) === 'you') return 'You are already winning'; if (amt > (l.lead ? l.cur - 5 : l.cur)) return `Bids go down. The most you can bid is $${l.lead ? l.cur - 5 : l.cur}`;
+  const l = liveLot(s); if (!l || l.clk === undefined) return 'The bidding is not open yet'; amt = Math.floor(+amt); if (!(amt >= W.least)) return amt > 0 ? `The lowest bid they take is $${W.least}` : 'Enter a bid';
+  if (amt > l.cur) return l.lead ? `Match the low bid of $${l.cur} or go under it` : `Bidding opens at $${l.cur}. Enter that or less`; if (amt >= l.last.you) return `You already bid $${l.last.you}. Enter less than that`;
   put(s, l, 'you', amt, dice(s)); talk(l, 'you', yours(s, l, 'b'), amt); return '';
 }
-// one rival's turn: go lower, or give up
+// One rival's turn: match, go a little lower, wait and see, or give up
 function act(s, l, id) {
-  const r = dice(s), nb = l.lead === id ? winBid(s, l, id) : nextBid(l), lo = l.f[id]; if (lo > nb) { l.out.push(id); if (r() < 0.3) talk(l, id, line(r, id, 'l')); return; }
-  const jump = r() < 0.3 ? uni(r, 0.04, 0.16) : 0, amt = Math.min(nb, Math.max(Math.ceil(lo / 5) * 5, rnd5(nb * (1 - jump)))); put(s, l, id, amt, r); talk(l, id, r() < 0.4 ? fresh(r, l, id, 'b') : '', amt);
+  const r = dice(s), need = winBid(s, l, id), lo = l.f[id], late = l.clk < BID.quiet, plain = l.lead && l.lead !== id && r() < BID.plain && l.cur - 5 > Math.max(lo, need) ? l.cur - 5 : 0; if (!plain && lo > need) { l.out.push(id); if (r() < 0.3) talk(l, id, line(r, id, 'l')); return; }
+  // no hurry to push the price down when somebody has already bid low
+  if (l.lead && !late && r() < BID.wait * CAST[id].k) { const t = soon(l, r) - 1500; if (t >= BID.quiet) { l.m[id] = t; return; } }
+  const gap = need - lo, first1 = !l.last[id], five = x => Math.max(Math.ceil(lo), Math.floor(x / 5) * 5) , amt = plain ? five(plain) : need === l.cur && l.lead && r() < BID.match ? need : Math.min(need, first1 && !late ? five(need - gap * uni(r, ...BID.open)) : five(need - Math.max(4, gap * uni(r, ...BID.step)))); // with a better rating, matching is enough. plain = forgets to count the ratings and only goes under the low bid
+  put(s, l, id, Math.max(1, amt), r); talk(l, id, r() < 0.4 ? fresh(r, l, id, 'b') : '', l.last[id]);
 }
 // time goes by. Worked in quarter seconds, so it comes out the same however often the screen asks
 function run1(s, ms) {
   const l = liveLot(s); if (!l || l.clk === undefined) return false; let did = false; l.over = (l.over || 0) + ms;
-  while (l.over >= 250 && l.st === 'up') { l.over -= 250; l.clk -= 250; if (l.clk <= 0) { l.clk = 0; sell(s, l, dice(s)); return true; } for (const c of s.show.cast) if (!l.out.includes(c.id) && l.m[c.id] >= l.clk && l.m[c.id] > 0) { l.m[c.id] = 0; if (fav(s, l) !== c.id) { act(s, l, c.id); did = true; } } }
+  while (l.over >= 250 && l.st === 'up') { l.over -= 250; l.clk -= 250; if (l.clk <= 0) { l.clk = 0; sell(s, l, dice(s)); return true; } if (l.sn && l.clk <= BID.last) { l.m[l.sn] = l.m[l.sn] > 0 && l.m[l.sn] < l.clk ? l.m[l.sn] : Math.round(uni(dice(s), 600, BID.last - 600)); delete l.sn; } for (const c of s.show.cast) if (!l.out.includes(c.id) && l.m[c.id] >= l.clk && l.m[c.id] > 0) { l.m[c.id] = 0; if (fav(s, l) !== c.id) { act(s, l, c.id); did = true; } } }
   return did;
 }
 // not interested: the rest of the clock runs without you
 function quit(s) { const l = liveLot(s); if (!l) return; start(s); if (fav(s, l) !== 'you') delete l.last.you; let i = 0; while (l.st === 'up' && i++ < 5000) run1(s, 250); }
-const starsOf = (s, id) => id === 'you' ? (G.isNew(s) ? 4.4 : G.rating(s)) : ratingOf(s.show.cast.find(c => c.id === id)) || 4.4;
+const starsOf = (s, id) => id === 'you' ? (G.isNew(s) ? W.newbie : G.rating(s)) : ratingOf(s.show.cast.find(c => c.id === id)) || W.newbie;
 // 0 means too new to have one
 const ratingOf = c => c && c.v ? c.r : c ? CAST[c.id].r : 0;
 function sell(s, l, r) {
   // the clock has run out: usually the lowest bid, unless the customer trusts somebody else more
   if (!l.lead) { l.st = 'none'; talk(l, '', 'No bids. The customer keeps it.'); return after(s); }
-  const who = fav(s, l), amt = l.last[who], j = l.j; if (who !== l.lead) l.star = l.lead; delete l.m; delete l.over; l.st = 'sold'; l.by = who; l.price = amt; l.t = Math.round(s.t);
+  const who = fav(s, l), amt = l.last[who], j = l.j; if (who !== l.lead) l.star = l.lead; delete l.m; delete l.over; delete l.sn; l.st = 'sold'; l.by = who; l.price = amt; l.t = Math.round(s.t);
   j.pay = amt; j.due = s.t + l.hrs * 60; j.days = Math.max(1, Math.round(l.hrs / 24)); if (r && who !== 'you') talk(l, who, line(r, who, 'w'));
   if (who === 'you' || l.talk.some(q => q[0] === 'you')) talk(l, 'you', yours(s, l, who === 'you' ? 'w' : 'l'));
   if (who === 'you') { Object.assign(j, { mood: 3, dmg: 0, dead: 0, fresh: true, acc: s.t, pay0: amt }); if (j.tw === 'Damage already there') j.pre = 8; s.jobs.push(j); G.log(s, 'SHOW-5', `Won J${j.n} ${j.item} for $${amt}`); } else { run(s, l, s.show.cast.find(c => c.id === who), dice(s)); G.log(s, 'SHOW-5', `${CAST[who].name} won ${j.item} for $${amt}`); }
@@ -235,6 +249,12 @@ function wait(s) {
   const at = nextRound(s); if (!at || s.trip || s.show.live || s.jobs.length) return 'You cannot wait right now'; const h = (at - s.t) / 60; G.pass(s, at - s.t + 0.01, 'SHOW-4', 'Waited for the next auction'); if (h >= R.SLP.van.hours) { s.energy = Math.max(s.energy, G.bed(s).to); s.naps = 0; if (h >= R.LAW.rest || !G.lawful(s)) s.drove = 0; } return '';
 }
 function news(s, id, t, at) { s.show.news.push([Math.round(at), id, t]); if (s.show.news.length > 30) s.show.news.shift(); }
+// Nothing won: you are not in the week at all. The others drive it without you, and it is not on your record
+const out = s => { const S = s.show; return !!S && !!S.one && !S.live && S.next >= roundsOf(S).length && !S.lots.some(l => l.by === 'you') && !S.sided && !s.jobs.length && !s.trip; };
+function sitOut(s) {
+  if (!out(s)) return; const S = s.show, q = s.shows; if (s.t - S.t0 > 1) { G.rentMeter(s); G.rentBack(s); } else if (S.was) { [s.energy, s.drove, s.naps, q.rest] = S.was; if (q.rest === undefined) delete q.rest; } // the free rest was for the show
+  const L = S.cast.map(c => { const led = books(c, S.end, true); return { id: c.id, led, net: Math.round(total(led)) }; }).sort((a, b) => b.net - a.net); q.sat = (q.sat || 0) + 1; s.show = null; home(s, S, L); G.log(s, 'SHOW-14', 'Won no shipments, so sat out the week on Haul or Nothing'); G.fillBoard(s);
+}
 const canWrap = s => s.show && !s.show.live && !s.jobs.length;
 const nextRound = s => s.show && s.show.next < roundsOf(s.show).length ? s.show.t0 + roundsOf(s.show)[s.show.next][0] * 60 : 0;
 function finish(s) {
@@ -247,5 +267,5 @@ function finish(s) {
   s.show = null; home(s, S, L); if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
   if (prize) G.cash(s, prize, 'SHOW-9', `Haul or Nothing prize, place ${rank}`); G.log(s, 'SHOW-9', `Finished ${rank} of ${L.length} with $${L[rank - 1].net} profit`); G.fillBoard(s);
 }
-root.SHOW = { refresh, ahead, cityList, CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, stepOf, nextBid, winBid, fav, bid, start, run: run1, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
+root.SHOW = { refresh, ahead, cityList, CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, out, sitOut, most, winBid, fav, bid, start, run: run1, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
 })(typeof window !== 'undefined' ? window : globalThis);
