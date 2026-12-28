@@ -4,7 +4,7 @@ const seen={};const good=(s,n)=>{const j0=JSON.stringify(s),m=ME.me(s);A.equal(J
 /* a brand new career, and careers played by the test driver */
 A.equal(good(G.start('T','Cincinnati, OH',3),'new').voice,'green');const L=[];for(let i=1;i<=12;i++){const s=S.run(i,i<4?8:35);L.push(s);good(s,'career '+i)}
 /* asking for different words keeps the numbers */
-{const s=L[8],a=ME.me(s),w=new Set();for(let i=0;i<8;i++){s.me=i;const m=ME.me(s);A.deepEqual([m.k,m.c,m.s,m.love],[a.k,a.c,a.s,a.love]);w.add(m.tag+m.about)}A(w.size>=4,'words '+w.size);s.me=0}
+{const s=L[8],a=ME.me(s),w=new Set();for(let i=0;i<8;i++){s.me=i;const m=ME.me(s);A.deepEqual([m.k,m.c,m.s,m.love],[a.k,a.c,a.s,a.love]);w.add(m.tag+m.about)}A(w.size>=4,'words '+w.size);s.me=0;for(const q of L)for(let i=0;i<9;i++){q.me=i;const a=ME.me(q);q.me=i+1;const b=ME.me(q);A(a.tag!==b.tag&&a.about!==b.about,'always different');q.me=0}}
 /* worked by hand: how you drive decides who you are */
 const made=(o,n=40)=>{const s=G.start('T','Cincinnati, OH',7);s.totals.jobs=n;for(let i=0;i<n;i++)s.reviews.push({stars:5,who:'Ann B.',item:'Sofa',t:i*D+(o.used||.6)*2*D,d:{title:'Sofa',cat:o.cat||'Furniture',from:'Atlanta, GA',to:'Miami, FL',mi:600,days:2,acc:i*D,L:80,W:36,H:30,wt:o.wt||150,frag:o.frag||2,dmg:o.dmg||0,late:o.late||0,final:300,tipped:0,done:true}});s.totals.miles=600*n*(o.empty||1.2);return s};
 const V=o=>{const m=good(made(o),JSON.stringify(o));return m};

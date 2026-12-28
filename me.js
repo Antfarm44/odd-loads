@@ -37,7 +37,8 @@ function suits(s, N) {
   const q = s.shows || {}, S = { careful: (N.c - 0.9) / 0.07, rough: (0.74 - N.c) / 0.12, quick: (N.s - 1.03) / 0.07, slow: (0.95 - N.s) / 0.07, sharp: (N.k - 0.82) / 0.1, loose: (0.66 - N.k) / 0.1, champ: q.wins ? 0.5 + q.wins / Math.max(1, q.n) : 0, easy: 0.3 };
   return Object.keys(S).filter(k => S[k] > 0).sort((a, b) => S[b] - S[a]).slice(0, 4);
 }
-const pick = (r, t) => G.any(r, t.split('|')), n0 = x => Math.round(x).toLocaleString('en-US'), most = L => { const c = {}; L.forEach(x => c[x] = (c[x] || 0) + 1); const k = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; return [k, c[k] || 0]; };
+// other words are always other words: once every personality that suits you has had a turn, each moves on to its next line
+const pick = (r, t, go) => { const L = t.split('|'); return L[(Math.floor(r() * L.length) + go) % L.length]; }, n0 = x => Math.round(x).toLocaleString('en-US'), most = L => { const c = {}; L.forEach(x => c[x] = (c[x] || 0) + 1); const k = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; return [k, c[k] || 0]; };
 
 /* ---------- ME-3: your story. Every fact in it is true ---------- */
 function facts(s) {
@@ -51,9 +52,9 @@ const RECORD = { heavy: 'Happiest with something that takes a forklift to say he
 
 /* ---------- ME-4: the whole card ---------- */
 function me(s) {
-  const N = numbers(s), L = suits(s, N), roll = s.me || 0, voice = L[roll % L.length], V = VOICE[voice], r = G.rng(s.seed * 17 + roll * 101 + (s.shows || { n: 0 }).n * 7 + 5); r(); const F = facts(s), pieces = [pick(r, V.a)];
+  const N = numbers(s), L = suits(s, N), roll = s.me || 0, voice = L[roll % L.length], V = VOICE[voice], go = Math.floor(roll / L.length), dice = x => { const r = G.rng(s.seed * 17 + x * 101 + (s.shows || { n: 0 }).n * 7 + 5); r(); return r; }, fixed = dice(0), r = dice(roll), tag = pick(fixed, V.t, go), F = facts(s), pieces = [pick(fixed, V.a, go)];
   if (F.length) { const i = Math.floor(r() * F.length); pieces.push(F[i]); F.splice(i, 1); } if (N.love && r() < 0.6 && !(N.love === 'fragile' && N.c < 0.8)) pieces.push(RECORD[N.love]); else if (F.length) pieces.push(G.any(r, F));
-  return { voice, tag: pick(r, V.t), about: pieces.join(' '), k: N.k, c: N.c, s: N.s, love: N.love, say: Object.fromEntries(['b', 'w', 'l', 'v', 'x'].map(k => [k, V[k].split('|')])) };
+  return { voice, tag, about: pieces.join(' '), k: N.k, c: N.c, s: N.s, love: N.love, say: Object.fromEntries(['b', 'w', 'l', 'v', 'x'].map(k => [k, V[k].split('|')])) };
 }
 // a line for the bidding: one you have not used yet on this shipment. Its own dice, so what you say never changes what anybody bids
 function say(s, k, used, n) { const r = G.rng(s.seed * 7 + n * 131 + used.length * 17 + (s.me || 0) * 3 + 1); r(); const L = me(s).say[k].filter(x => !used.includes(x)); return L.length ? G.any(r, L) : ''; }
