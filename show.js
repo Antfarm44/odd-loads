@@ -11,7 +11,7 @@ const line = (r, id, k) => any(r, CAST[id].say[k]), it = j => ({ L: j.L, W: j.W,
 
 /* ---------- SHOW-1: getting on the show ---------- */
 function joinNo(s) {
-  if (s.show) return 'You are on the show already'; if (s.trip) return 'Park in a city first'; if (s.jobs.length) return 'Finish or cancel your booked jobs first'; if (s.totals.jobs < W.jobs) return `They want shippers with ${W.jobs} finished deliveries. You have ${s.totals.jobs}`;
+  if (s.show) return 'You are on the show already'; if (s.totals.jobs < W.jobs) return `They want shippers with ${W.jobs} finished deliveries. You have ${s.totals.jobs}`; if (G.tier(s) < 2) return `Only ${R.SUBS.premium.name} members can join`; if (s.trip) return 'Park in a city first'; if (s.jobs.length) return 'Finish or cancel your booked jobs first';
   if (s.cash < W.cash) return `You need at least $${W.cash} for the road`; if (s.note && s.note.miss) return 'Catch up on your vehicle loan first'; return '';
 }
 // The host city: somewhere near the player with enough other cities around it. Everybody is brought there, so nobody starts closer than anybody else
@@ -228,13 +228,19 @@ function board(s, t = s.t) { const L = [{ id: 'you', led: myBooks(s), lots: s.sh
 // everything a rival has been through so far, oldest first
 function feed(c, t) { const o = []; c.runs.forEach(q => { if (t >= q.t0) o.push([q.t0, `Set off for ${q.from.slice(0, -4)}${q.rented ? ` in a rented ${(q.trl && q.veh === (c.v || CAST[c.id].v) ? q.trl : q.veh).toLowerCase()}` : ''}`]); if (t >= q.pick) o.push([q.pick, `Loaded the ${q.low} in ${q.from.slice(0, -4)}`]); q.beats.forEach(b => { if (t >= b[0]) o.push([b[0], b[1], b[2], b[5]]); }); if (t >= q.drop) o.push([q.drop, `Delivered to ${q.to.slice(0, -4)}${q.late ? `, ${q.late} ${q.late > 1 ? 'days' : 'day'} late` : ''}${q.hit ? `. Lost $${q.hit} to a damage claim` : ''}`, q.pay - q.cut - q.hit + q.tip, q.end]); }); return o.sort((a, b) => a[0] - b[0]); }
 
-/* ---------- SHOW-8: side jobs. A few near you or your route to choose from, and you can take one in the whole week ---------- */
+/* ---------- SHOW-8: side jobs. A few near you or the road ahead to choose from, also while driving, and you can take one in the whole week ---------- */
 const sidesLeft = s => s.show && !s.show.sided ? 1 : 0;
+// the exact spot on the road counts, not the last city. New ones turn up every so many miles, or after half a day
+const farTo = (s, c) => { const T = s.trip; if (!T) return miles(s.city, c); return Math.min(T.at + miles(T.path[T.i], c), T.legs[T.i] - T.at + miles(T.path[T.i + 1], c)); };
+// miles a side job adds to the trip under way
+const adds = (s, j) => Math.max(0, Math.round(farTo(s, j.from) + j.mi + (s.trip ? miles(j.to, s.trip.to) - G.left(s) : 0)));
+const sidesDue = s => { const S = s.show; return !!S && !!sidesLeft(s) && (S.sideN !== S.next || S.sideJ !== s.jobs.length || Math.abs(s.totals.miles - S.sideM) >= W.sideMiles || s.t - S.sideT >= 720); };
 function sides(s, force) {
-  const S = s.show; if (!S) return []; S.side = S.side.filter(q => q.exp > s.t && G.fitsRig(s, q).ok); const at = G.here(s), stops = [at, ...s.jobs.map(j => j.at ? j.to : j.from)]; if (!force && S.sideAt === at + S.next && s.t - S.sideT < 720) return S.side;
-  S.sideAt = at + S.next; S.sideT = s.t; const r = dice(s), st = Math.min(3, G.rigStage(s)), out = [];
-  for (let i = 0; i < 700 && out.length < 4; i++) { const n = s.nextJob + i, j = G.makeJob(n, s.seed + 78, 1 + Math.floor(r() * st), s.t); if (!j || j.from === j.to && j.mi < 8 || j.mi > 420 || !stops.some(c => miles(c, j.from) <= W.near) || j.wt > 4000) continue; j.show = false; j.side = true; j.minr = j.minj = 0; j.pay = rnd5(j.pay * W.side); if (G.permitOf(s, j) || !G.fitsRig(s, j).ok) continue; j.exp = Math.min(j.exp, s.t + 1440); out.push(j); }
-  s.nextJob += 700; return S.side = out;
+  const S = s.show; if (!S) return []; const T = s.trip, road = T ? T.path.slice(T.i + 1) : [], stops = s.jobs.map(j => j.at ? j.to : j.from), close = c => farTo(s, c) <= W.near || stops.some(x => miles(x, c) <= W.near) || road.some(x => miles(x, c) <= W.off && farTo(s, x) <= W.onward);
+  S.side = S.side.filter(q => q.exp > s.t && G.fitsRig(s, q).ok); if (!force && !sidesDue(s)) return S.side; S.side = S.side.filter(q => close(q.from));
+  Object.assign(S, { sideN: S.next, sideJ: s.jobs.length, sideM: s.totals.miles, sideT: s.t }); const r = dice(s), st = Math.min(3, G.rigStage(s)), out = [], want = 4 - S.side.length; if (want <= 0) return S.side; let i = 0;
+  for (; i < 700 && out.length < (T ? want * 2 : want); i++) { const n = s.nextJob + i, j = G.makeJob(n, s.seed + 78, 1 + Math.floor(r() * st), s.t); if (!j || j.from === j.to && j.mi < 8 || j.mi > 420 || !close(j.from) || j.wt > 4000) continue; j.show = false; j.side = true; j.minr = j.minj = 0; j.pay = rnd5(j.pay * W.side); if (G.permitOf(s, j) || !G.fitsRig(s, j).ok) continue; j.exp = Math.min(j.exp, s.t + 1440); out.push(j); }
+  s.nextJob += i; if (T) out.sort((a, b) => adds(s, a) - adds(s, b)); return S.side = [...S.side, ...out.slice(0, want)]; // on the road, the ones that go your way come first
 }
 function takeSide(s, n) {
   const S = s.show, j = S && S.side.find(q => q.n === n); if (!j) return 'That job is gone'; if (!sidesLeft(s)) return 'You get one side job a week, and you have taken it'; S.sided++; S.side = S.side.filter(q => q.n !== n);
@@ -271,5 +277,5 @@ function finish(s) {
   s.show = null; home(s, S, L); if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
   if (prize) G.cash(s, prize, 'SHOW-9', `Haul or Nothing prize, place ${rank}`); G.log(s, 'SHOW-9', `Finished ${rank} of ${L.length} with $${L[rank - 1].net} profit`); G.fillBoard(s);
 }
-root.SHOW = { refresh, ahead, cityList, CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, out, sitOut, most, winBid, fav, bid, start, run: run1, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, takeSide, tick, wait, canWrap, finish, nextRound };
+root.SHOW = { refresh, ahead, cityList, CAST, LOVE, LOVES, NAMES, first, joinNo, join, plan, mine, tail, nearest, liveLot, out, sitOut, most, winBid, fav, bid, start, run: run1, quit, starsOf, ratingOf, books, myBooks, total, now, where, board, feed, sides, sidesLeft, sidesDue, adds, takeSide, tick, wait, canWrap, finish, nextRound };
 })(typeof window !== 'undefined' ? window : globalThis);

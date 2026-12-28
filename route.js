@@ -119,10 +119,8 @@ function look(s, near = 0) {
   if (s.jobs.length >= G.maxJobs(s)) return { state: 'full', B, fresh, picks: [] };
   const picks = s.along.n.map(n => s.board.find(b => b[0] === n)).filter(Boolean).map(b => G.jobOf(s, b)).filter(j => open(s, j)).map(j => work(s, B, j)).filter(Boolean); return { state: 'ok', B, fresh, picks };
 }
-// Already driving, and somewhere else should come first: turn off at the next city
+// Already driving, and somewhere else should come first
 const turn = (s, B) => { const q = B && B.seq.find(k => k.x); return s.trip && q && q.c !== s.trip.to && !(q.k === 'd' && local(q.x)) && !G.oversize(s).length ? q : null; };
-function reroute(s, to, n) {
-  const T = s.trip; if (!T || to === T.to) return; const next = T.path[T.i + 1], p = G.path(next, to); T.path = [...T.path.slice(0, T.i + 1), ...p]; T.legs = T.path.slice(1).map((c, i) => i <= T.i ? T.legs[i] : G.ROAD[T.path[i]][c]); T.to = to; T.job = n || 0; T.total = T.legs.reduce((a, b) => a + b, 0); delete T.stop;
-}
+const reroute = (s, to, n) => G.divert(s, to, n ? G.find(s, n) : null);
 root.ROUTE = { look, due, dist, turn, reroute, route, work, choose, packs, drive, near, most };
 })(typeof window !== 'undefined' ? window : globalThis);
