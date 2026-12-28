@@ -358,9 +358,10 @@ function meter() { const L = G.load(s), p = L.pct, c = p > 0.9 ? 'hi' : p > 0.7 
 const mins = m => m < 60 ? `${m} min` : `${(m / 60).toFixed(1).replace('.0', '')} ${m === 60 ? 'hour' : 'hours'}`, names2 = l => l.map(k => G.lowOf(k)).join(', ');
 const costT = m => `${mins(m.min)}${m.cost ? ` and ${usd(m.cost)} to rent a ${m.rent.join(' and ').toLowerCase()}` : ''}`;
 function orderInfo(j, P, c) {
-  if (!c.ok) return { hot: [], html: '', btn: 'Load here' }; const m = G.shuffle(s, j, { ...P, l: c.o.l, w: c.o.w }), t = G.traps(s, j, P, c.o); let html = '';
+  if (!c.ok) return { hot: [], html: '', btn: 'Load here' }; const m = G.shuffle(s, j, { ...P, l: c.o.l, w: c.o.w }), t = G.traps(s, j, P, c.o), ar = G.around(s, j, P, c.o); let html = '';
   if (m.items.length) html += `<p class="bad">In the way now: the ${esc(names2(m.items))}. Moving it out and back takes ${costT(m)}.</p>`;
   if (t.length) html += `<p class="warn"><b>Blocks: ${t.map(k => `${esc(G.lowOf(k))} (${esc(k.to.slice(0, -4))})`).join(', ')}.</b> ${G.tier(s) ? (t.some(k => G.soonerThan(s, k, j)) ? 'You will likely reach that stop first, so unloading there will cost extra time.' : 'That stop is farther than this one, so this should come off first.') : 'Fine if this one comes off first.'}</p>`;
+  if (ar.length) html += `<p class="good">There is room to turn the ${esc(names2(ar))} and bring ${ar.length > 1 ? 'them' : 'it'} out around this.</p>`;
   return { hot: [...m.items, ...t].map(k => k.n), html, btn: m.items.length ? `Move and load, ${mins(m.min)}` : 'Load here' };
 }
 /* ---------- pickup ---------- */

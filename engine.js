@@ -65,8 +65,8 @@ const R = {
   EVT: { minGap: 45, tow: { hook: 95, mile: 4 }, breakdown: 240 },
   // Road Club: price a week, calls allowed in each 28 days, free towing miles, hours before a new plan starts
   CLUB: { days: 28, wait: 48, basic: { name: 'Road Club Basic', week: 65, calls: 4, tow: 30 }, plus: { name: 'Road Club Gold', week: 110, calls: 8, tow: 100, gas: true }, plat: { name: 'Road Club Platinum', week: 200, calls: Infinity, tow: 200, gas: true } }, // plat is one of the two memberships that hiring takes
-  // minutes to take one blocking item off and put it back, by the equipment that item needs
-  ORD: { min: { 'Your own two hands': 10, 'Hand dolly': 20, 'Appliance dolly': 35, 'Piano board and helper': 35, 'Loading ramps': 20, 'Electric winch': 30, 'Pallet jack': 20, 'Warehouse forklift': 45, 'Heavy forklift': 45, 'Loading dock': 45, 'Boom truck with operator': 60, 'Mobile crane with crew': 90, 'Drives itself on': 15 },
+  // room = inches to spare when an item is turned on the floor. min = minutes to take one blocking item off and put it back, by the equipment that item needs
+  ORD: { room: 1, min: { 'Your own two hands': 10, 'Hand dolly': 20, 'Appliance dolly': 35, 'Piano board and helper': 35, 'Loading ramps': 20, 'Electric winch': 30, 'Pallet jack': 20, 'Warehouse forklift': 45, 'Heavy forklift': 45, 'Loading dock': 45, 'Boom truck with operator': 60, 'Mobile crane with crew': 90, 'Drives itself on': 15 },
     owned: ['Your own two hands', 'Hand dolly', 'Drives itself on'], lifts: { 'Warehouse forklift': 5000, 'Heavy forklift': 15000, 'Boom truck with operator': 20000, 'Mobile crane with crew': 50000 }, knock: 0.08 }
 };
 
@@ -397,11 +397,39 @@ function roomAt(s, sp, x, y) {
 
 /* ---------- ORD: what is in the way. x = 0 is the rear door, so a smaller x is nearer the door ---------- */
 const sideLift = (S, j) => S.open && R.ORD.lifts[j.gear] !== undefined; // a forklift or crane reaches an open trailer from the side
-// Everything between a floor area and the door, including what blocks those items in turn.
-function inTheWay(s, sp, box, skip) {
-  const rest = blocks(s, sp, skip).filter(b => !b.chest), out = []; let look = [box];
-  while (look.length) { const a = look.pop(); rest.forEach(b => { if (!out.includes(b) && b.x < a.x && b.y < a.y + a.w && a.y < b.y + b.w) { out.push(b); look.push(b); } }); }
-  return out.map(b => b.j).sort((a, b) => a.at.x - b.at.x);
+// Everything on the straight line between a floor area and the door, including what blocks those items in turn.
+function straightOut(rest, box) {
+  const out = [], look = [box]; while (look.length) { const a = look.pop(); rest.forEach(b => { if (!b.chest && !out.includes(b) && b.x < a.x && b.y < a.y + a.w && a.y < b.y + b.w) { out.push(b); look.push(b); } }); } return out;
+}
+// ORD-10: can this box get from where it stands to the door past these others, sliding any way and turning on the floor? Nothing overlaps on the way, and a turn needs R.ORD.room inches to spare.
+// A search over where its middle is and how far it is turned (steps of 15 degrees), heading for the door first. The places tried include every exact fit against a wall or another item
+const ways = new Map();
+function wayOut(S, box, B) {
+  const key = [S.id, S.L, S.W, S.dW, S.open, box.x, box.y, box.l, box.w, ...B.map(b => [b.x, b.y, b.l, b.w].join())].join('|'), had = ways.get(key); if (had !== undefined) return had; if (ways.size > 5000) ways.clear();
+  const N = 12, L = Math.max(S.L, box.x + box.l), W = Math.max(S.W, box.y + box.w), a = box.l / 2, b = box.w / 2, gap = R.ORD.room, eps = 0.01, T = Array.from({ length: N }, (_, k) => { const f = k * Math.PI / N, c = Math.abs(Math.cos(f)) < 1e-9 ? 0 : Math.cos(f), n = k ? Math.sin(f) : 0; return { c, n, hx: a * Math.abs(c) + b * n, hy: a * n + b * Math.abs(c), flat: !c || !n }; });
+  const axis = (at, max, sides, step) => { const v = new Set([at]); for (let q = at % step; q <= max; q += step) v.add(q); sides.forEach(e => [a, b].forEach(h => { v.add(e - h); v.add(e + h); })); return [...v].filter(q => q >= 0 && q <= max).sort((p, q) => p - q); };
+  const X = axis(box.x + a, L, [0, L, ...B.flatMap(q => [q.x, q.x + q.l])], Math.max(2, Math.ceil(L / 100))), Y = axis(box.y + b, W, [0, W, ...B.flatMap(q => [q.y, q.y + q.w])], 2), nx = X.length, ny = Y.length;
+  const O = B.map(q => ({ x: q.x + q.l / 2, y: q.y + q.w / 2, a: q.l / 2, b: q.w / 2 })), room = Math.min(box.l, box.w) > S.dW;
+  const free = (i, k, t) => {
+    const x = X[i], y = Y[k], { c, n, hx, hy, flat } = T[t], g = flat ? 0 : gap; if (x - hx < g - eps || x + hx > L - g + eps || y - hy < g - eps || y + hy > W - g + eps) return false;
+    return !O.some(q => { const dx = Math.abs(x - q.x), dy = Math.abs(y - q.y); if (dx >= hx + q.a + g - eps || dy >= hy + q.b + g - eps) return false; if (flat) return true; const ux = x - q.x, uy = y - q.y; return Math.abs(ux * c + uy * n) < a + q.a * Math.abs(c) + q.b * n + g && Math.abs(uy * c - ux * n) < b + q.a * n + q.b * Math.abs(c) + g; });
+  };
+  const seen = new Uint8Array(nx * ny * N), piles = Array.from({ length: nx }, () => []); let low = X.indexOf(box.x + a), ok = false; const add = (i, k, t) => { const id = (i * ny + k) * N + t; if (seen[id]) return; seen[id] = 1; if (free(i, k, t)) { piles[i].push(id); if (i < low) low = i; } };
+  add(low, Y.indexOf(box.y + b), 0);
+  while (low < nx) { const id = piles[low].pop(); if (id === undefined) { low++; continue; } const t = id % N, r = (id - t) / N, k = r % ny, i = (r - k) / ny; if (T[t].flat && X[i] - T[t].hx <= eps && (room || 2 * T[t].hy <= S.dW + eps)) { ok = true; break; }
+    if (k) add(i, k - 1, t); if (k < ny - 1) add(i, k + 1, t); add(i, k, (t + 1) % N); add(i, k, (t + N - 1) % N); if (i < nx - 1) add(i + 1, k, t); if (i) add(i - 1, k, t); }
+  ways.set(key, ok); return ok;
+}
+// What really has to move: nothing if there is a way around, or else as few of the items on the straight line as will do
+function mustMove(S, rest, box) {
+  const line = straightOut(rest, box); if (!line.length || !S || S.box || wayOut(S, box, rest)) return []; let out = line;
+  for (const b of [...line].sort((p, q) => q.x - p.x)) { const less = out.filter(q => q !== b); if (less.length && wayOut(S, box, rest.filter(q => !less.includes(q)))) out = less; }
+  // and those have to get out too, one after another. If they cannot, clear the whole line
+  let left = out, now = rest; while (left.length) { const b = left.find(q => wayOut(S, q, now.filter(z => z !== q).concat({ ...box }))); if (!b) return line; left = left.filter(q => q !== b); now = now.filter(q => q !== b); } return out;
+}
+// off = says which items are off the floor already
+function inTheWay(s, sp, box, skip, quick, off) {
+  const rest = blocks(s, sp, skip).filter(b => !off || !b.j || !off(b.j)); return (quick || box === s.ups.chest ? straightOut(rest, box) : mustMove(spaces(s).find(k => k.id === sp), rest, box)).map(b => b.j).sort((a, b) => a.at.x - b.at.x);
 }
 // j is being taken out from where it sits (no p), or put in at p. Returns the items to move, time, rentals and cost.
 // Equipment you can use for free in this city: what sits at your pickups and drop-offs here, and anything already used or rented since you arrived
@@ -415,12 +443,13 @@ function handling(s, items, have) {
   return { items, min, cost, rent };
 }
 function knocks(s, m) { m.items.forEach(k => { if (roll(s) < R.ORD.knock * R.DMG.frag[k.frag] * wrapOf(k).x) { bump(s, k, uni(() => roll(s), 1, 4), 'Moving it around'); (m.hurt = m.hurt || []).push(k); log(s, 'ORD-4', `J${k.n} took a knock while being moved. Damage ${k.dmg.toFixed(1)}`); } k.tie = Math.max(tieOf(k), R.CARE.tie.quick.t); k.tied = s.totals.miles; }); }
-function shuffle(s, j, p) {
+// quick looks at the straight line only, for trying many places at once
+function shuffle(s, j, p, quick) {
   if (j.out && !p) return { items: [], min: 0, cost: 0, rent: [] };
   const at = p || j.at, S = spaces(s).find(k => k.id === at.sp); let sp = at.sp, box = at;
   if (sp === 'chest') { sp = 'van'; box = s.ups.chest; }
   if (sp !== 'chest' && S && sideLift(S, j)) return { items: [], min: 0, cost: 0, rent: [] };
-  return handling(s, inTheWay(s, sp, box, j.n), [...ownGear(s), j.gear, ...gearHere(s)]);
+  return handling(s, inTheWay(s, sp, box, j.n, quick), [...ownGear(s), j.gear, ...gearHere(s)]);
 }
 function doShuffle(s, j, p) {
   const m = shuffle(s, j, p); if (!m.items.length) return { ok: true, m }; if (m.cost > Math.max(0, s.cash)) return { ok: false, id: 'ORD-3', t: `You need $${m.cost} to rent a ${m.rent.join(' and ').toLowerCase()}` };
@@ -440,8 +469,8 @@ function trying(s, pos, f) {
 }
 // Can everything go there? bad: { job number: reason }. stuck: cargo that would be blocked, and by what
 const stowLook = (s, pos) => trying(s, pos, J => {
-  const bad = {}; J.forEach(j => { const q = pos[j.n], c = check(s, j, q.sp, q.x, q.y, q.rot, q.tip); if (!c.ok) { bad[j.n] = c.t; return; } if (q.sp === 'chest') { const w = inTheWay(s, 'van', s.ups.chest, j.n).find(k => !pos[k.n]); if (w) bad[j.n] = `The ${lowOf(w)} is in the way of that spot`; return; }
-    if (sideLift(spaces(s).find(k => k.id === q.sp), j)) return; const w = inTheWay(s, q.sp, j.at, j.n).find(k => !pos[k.n]); if (w) bad[j.n] = `The ${lowOf(w)} is in the way of that spot`; });
+  const bad = {}; J.forEach(j => { const q = pos[j.n], c = check(s, j, q.sp, q.x, q.y, q.rot, q.tip); if (!c.ok) { bad[j.n] = c.t; return; } if (q.sp === 'chest') { const w = inTheWay(s, 'van', s.ups.chest, j.n, false, k => pos[k.n])[0]; if (w) bad[j.n] = `The ${lowOf(w)} is in the way of that spot`; return; }
+    if (sideLift(spaces(s).find(k => k.id === q.sp), j)) return; const w = inTheWay(s, q.sp, j.at, j.n, false, k => pos[k.n])[0]; if (w) bad[j.n] = `The ${lowOf(w)} is in the way of that spot`; });
   return { bad, ok: !Object.keys(bad).length, stuck: aboard(s).map(k => ({ j: k, by: shuffle(s, k).items })).filter(x => x.by.length) };
 });
 // Best arrangement found: least work at later stops, then deepest. With a subscription, only stops you likely reach before the blocker count.
@@ -457,7 +486,13 @@ function stow(s, j, pos) {
   delete j.off; if (moved) log(s, 'ORD-8', `Put ${moved} moved item${moved > 1 ? 's' : ''} back in a new place`); return { ok: true, moved };
 }
 // Cargo already on board that would be stuck behind a new item placed at p
-function traps(s, j, p, o) { const S = spaces(s).find(k => k.id === p.sp); if (!S || S.box) return []; const me = { x: p.x, y: p.y, l: o.l, w: o.w }; return aboard(s).filter(k => { if (k.n === j.n) return false; const b = k.at.sp === 'chest' && p.sp === 'van' ? s.ups.chest : k.at.sp === p.sp ? k.at : null; return b && !sideLift(S, k) && me.x < b.x && me.y < b.y + b.w && b.y < me.y + me.w; }); }
+function traps(s, j, p, o, quick) {
+  const S = spaces(s).find(k => k.id === p.sp); if (!S || S.box) return []; const me = { x: p.x, y: p.y, l: o.l, w: o.w };
+  return aboard(s).filter(k => { if (k.n === j.n) return false; const chest = k.at.sp === 'chest' && p.sp === 'van', b = chest ? s.ups.chest : k.at.sp === p.sp ? k.at : null; if (!b || sideLift(S, k) || !(me.x < b.x && me.y < b.y + b.w && b.y < me.y + me.w)) return false;
+    return quick || chest || mustMove(S, [...blocks(s, p.sp, k.n).filter(q => !q.j || q.j.n !== j.n), me], b).includes(me); });
+}
+// cargo that has to be turned and brought out around the new item, for the loading screen
+const around = (s, j, p, o) => { const T = traps(s, j, p, o); return traps(s, j, p, o, true).filter(k => !T.includes(k)); };
 const soonerThan = (s, k, j) => miles(here(s), k.to) < miles(here(s), j.to); // rough route order: the nearer stop comes first
 // Best free place: least shuffling now, then least trapped cargo, then deepest. quick = any place will do.
 // The free floor position nearest to where the item is now, for one way of standing. cx, cy is its middle.
@@ -471,13 +506,18 @@ function nearest(s, j, sp, cx, cy, rot, tip) {
 }
 // face = { rot, tip } looks only at that way of standing
 function spot(s, j, only, quick, face) {
+  const all = [], work = (p, o, fast) => { const m = shuffle(s, j, { ...p, l: o.l, w: o.w }, fast); return m.min * 100 + m.cost * 50 + traps(s, j, p, o, fast).reduce((a, k) => a + (tier(s) && !soonerThan(s, k, j) ? 1 : 300), 0) - p.x / 10; };
   let best = null, bs = Infinity; const it = dims(j), ways = i => turns(i).filter(o => !face || o.rot === face.rot && o.tip === face.tip);
   for (const S of spaces(s)) { if (only && S.id !== only) continue;
     if (S.box) { for (const o of ways({ ...it, tip: false })) if (check(s, j, 'chest', 0, 0, o.rot, 0).ok) return { sp: 'chest', x: 0, y: 0, rot: o.rot, tip: 0 }; continue; }
     const B = blocks(s, S.id, j.n);
     for (const o of ways(it)) { if (whyNot(it, o, S)) continue; const xs = new Set([S.L - o.l, 0]), ys = new Set([0, S.W - o.w]); B.forEach(b => { xs.add(b.x - o.l); xs.add(b.x + b.l); ys.add(b.y + b.w); ys.add(b.y - o.w); });
       for (const x of [...xs].sort((a, b) => b - a)) for (const y of ys) { if (x < 0 && x !== S.L - o.l || y < 0) continue; const X = Math.max(0, x), p = { sp: S.id, x: X, y, rot: o.rot, tip: o.tip }; if (!check(s, j, S.id, X, y, o.rot, o.tip).ok) continue; if (quick || !B.length) return p;
-        const m = shuffle(s, j, { ...p, l: o.l, w: o.w }), t = traps(s, j, p, o), v = m.min * 100 + m.cost * 50 + t.reduce((a, k) => a + (tier(s) && !soonerThan(s, k, j) ? 1 : 300), 0) - X / 10; if (v < bs) { bs = v; best = p; } } } }
+        const v = work(p, o, true); all.push([v, p, o]); if (v < bs) { bs = v; best = p; } } } }
+  // when every place is on somebody's straight line, look properly at the likeliest ones: there may be a way around
+  if (best && bs + best.x / 10 >= 1) {
+    const S = spaces(s).find(k => k.id === best.sp), top = all.sort((a, b) => a[0] - b[0]).slice(0, 12); for (const o of ways(it)) if (!whyNot(it, o, S)) for (const y of new Set([0, S.W - o.w])) for (let x = S.L - o.l; x >= 0; x -= Math.max(6, Math.round(S.L / 24))) { const p = { sp: S.id, x, y, rot: o.rot, tip: o.tip }; if (check(s, j, S.id, x, y, o.rot, o.tip).ok) top.push([work(p, o, true), p, o]); }
+    bs = Infinity; for (const [, p, o] of top.sort((a, b) => a[0] - b[0]).slice(0, 30)) { const v = work(p, o); if (v < bs) { bs = v; best = p; } if (v + p.x / 10 < 1) break; } }
   return best;
 }
 // Listed size against the empty rig: what the Pro app shows
@@ -567,7 +607,7 @@ function photo(s, j) { j.photo = true; if (j.tw === 'Damage already there') j.cr
 const packed = s => aboard(s).filter(j => j.at.sp !== 'chest');
 function shiftPlan(s, pos) {
   const all = packed(s), moved = all.filter(j => { const q = pos[j.n], o = q && turns(dims(j)).find(z => z.rot === q.rot && z.tip === q.tip); return q && (q.sp !== j.at.sp || q.x !== j.at.x || q.y !== j.at.y || o.l !== j.at.l || o.w !== j.at.w || o.h !== j.at.h); }), H = new Set(moved);
-  const way = () => moved.forEach(j => { if (!sideLift(spaces(s).find(k => k.id === j.at.sp), j)) inTheWay(s, j.at.sp, j.at, j.n).forEach(k => H.add(k)); });
+  const way = () => moved.forEach(j => { if (!sideLift(spaces(s).find(k => k.id === j.at.sp), j)) inTheWay(s, j.at.sp, j.at, j.n, false, k => H.has(k)).forEach(k => H.add(k)); });
   way(); trying(s, pos, way); return { moved, ...handling(s, all.filter(j => H.has(j)), [...ownGear(s), ...gearHere(s)]) };
 }
 function shift(s, pos) {
@@ -911,5 +951,5 @@ function loan(s) { if (s.loan || s.cash >= R.MON.loanBelow) return; s.loan = R.M
 function payLoan(s) { if (s.cash < s.loan) return 'Not enough cash'; cash(s, -s.loan, 'MON-4', 'Loan repaid'); s.loan = 0; return ''; }
 function oddJob(s) { if (s.show) return; pass(s, R.MON.oddHours * 60, 'MON-5', 'Worked a day job'); s.energy = clamp(s.energy - 30, 1, 100); cash(s, R.MON.oddPay, 'MON-5', 'Day job'); }
 
-root.G = { callsT, clubBack, downOf, lifeOf, worthOf, RIGS, rng, any, uni, norm, clamp, rnd5, money, roll, cash, bestOver, pilotCost, RENTV, dayRate, mileRate, rentNo, rentVeh, rentTrl, rentMiles, rentMeter, rentBack, giveBack, ownNow, personName, lowOf, CATS: [...new Set([...D.items.map(i => i[1]), ...(root.MAKES || []).map(k => k.cat)])].sort(), R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, RARE, KIND, rareOf, rareFits, rareLock, isAuto, unit, restPlan, motelCost, TWP, TWD, SHOP, shopNow, gearPrice, sparePrice, buySpare, fitted, ownGear, covered, myCost, filmed, TRAILERS, VEHICLES, kind, noun, tradeIn, rigLaw, lawful, lawNo, applyReg, cdlNo, getCdl, hoursLeft, permitOf, permitPlan, permitState, getPermit, waitPermit, oversize, unpermitted, statesOn, office, daylight, parkNight, bed, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, payDown, noteLeft, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, wrapOf, tieOf, wraps, wrapBest, wrapUp, wrapUnits, buySup, knockRisk, sinceTie, checkLoad, slack, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
+root.G = { around, wayOut, mustMove, callsT, clubBack, downOf, lifeOf, worthOf, RIGS, rng, any, uni, norm, clamp, rnd5, money, roll, cash, bestOver, pilotCost, RENTV, dayRate, mileRate, rentNo, rentVeh, rentTrl, rentMiles, rentMeter, rentBack, giveBack, ownNow, personName, lowOf, CATS: [...new Set([...D.items.map(i => i[1]), ...(root.MAKES || []).map(k => k.cat)])].sort(), R, D, CITY, ROAD, ITEM, CHEST, CUST, EV, RARE, KIND, rareOf, rareFits, rareLock, isAuto, unit, restPlan, motelCost, TWP, TWD, SHOP, shopNow, gearPrice, sparePrice, buySpare, fitted, ownGear, covered, myCost, filmed, TRAILERS, VEHICLES, kind, noun, tradeIn, rigLaw, lawful, lawNo, applyReg, cdlNo, getCdl, hoursLeft, permitOf, permitPlan, permitState, getPermit, waitPermit, oversize, unpermitted, statesOn, office, daylight, parkNight, bed, credit, owed, quote, swapNo, chestFits, buyVehicle, behind, payNote, payDown, noteLeft, takeBack, pullNo, pullRoom, repairCost, rigStage, names, miles, path, region, fuelPrice, makeJob, jobOf, start, rating, isNew, locked, lowRating, fewDone, tier, maxJobs, estimate, subPrice, joinSub, quitSub, modern, veh, trl, spaces, aboard, load, blocks, roomFrom, roomAt, check, spot, fitsRig, mpg, accept, find, cancel, pickupTwist, dropTwist, measure, photo, nearest, standing, trying, stowLook, stowBest, stow, packed, shiftPlan, shift, gearHere, evOpts, clubNote, clubNow, clubLeft, clubUsed, clubHelp, joinClub, quitClub, roadLog, drop, canPick, canDrop, nextDrop, wrapOf, tieOf, wraps, wrapBest, wrapUp, wrapUnits, buySup, knockRisk, sinceTie, checkLoad, slack, shuffle, unload, traps, soonerThan, fair, ask, walk, cantFit, place, inspect, haggle, settle, hour, night, sleep, here, drive, left, step, choose, refuel, repair, buy, removeChest, buyTrailer, sellTrailer, loan, payLoan, oddJob, log, turns, dims, whyNot, vehSpace, trSpace, trailerLeft, least, goesOn, chestOK, smallest, pass, fillBoard };
 })(typeof window !== 'undefined' ? window : globalThis);
