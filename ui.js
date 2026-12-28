@@ -86,7 +86,7 @@ function setVB(v) { const r = svg.clientWidth / Math.max(1, svg.clientHeight) ||
 function scaleMap() { const px = vb[2] / Math.max(1, svg.clientWidth); svg.querySelectorAll('.c').forEach(c => { const z = G.CITY[c.dataset.v].size; c.setAttribute('r', (5.4 + z * 0.9) * px); });
   const lim = px > 1.6 ? 5 : px > 1 ? 4 : px > 0.6 ? 2 : 1, used = []; let h = ''; const need = new Set(s ? [s.city, ...(s.trip ? [s.trip.to] : []), ...s.jobs.map(j => j.at ? j.to : j.from)] : []);
   [...G.names].sort((a, b) => need.has(b) - need.has(a) || G.CITY[b].size - G.CITY[a].size).forEach(n => { const c = G.CITY[n]; if (!need.has(n) && c.size < lim) return; if (c.x < vb[0] || c.x > vb[0] + vb[2] || c.y < vb[1] || c.y > vb[1] + vb[3]) return; const t = n.slice(0, -4), fs = (svg.clientWidth < 700 ? 11 : 13) * px, w = t.length * fs * 0.52; const off = (s && n === s.city && !s.trip ? 24 : 13) * px; let x = c.x + off; if (x + w > vb[0] + vb[2]) x = c.x - off - w; const b = [x, c.y - fs / 2, x + w, c.y + fs / 2]; if (used.some(u => u[0] < b[2] && b[0] < u[2] && u[1] < b[3] && b[1] < u[3])) return; used.push(b); h += `<text x="${x.toFixed(1)}" y="${(c.y + fs * 0.35).toFixed(1)}" style="font-size:${fs.toFixed(2)}px">${esc(t)}</text>`; });
-  $('ml').innerHTML = h; drawVan(); drawPins(); drawMates(); drawRivals(); drawFolk(); }
+  $('ml').innerHTML = h; drawVan(); drawPins(); drawTraffic(); }
 // a finger rarely lands right on a dot, so a tap opens the closest city within reach
 svg.addEventListener('click', e => { if (!s || svg.dataset.drag || e.target.closest('[data-a=mate],[data-a=rival],[data-a=npc]')) return; const m = svg.getScreenCTM(), x = (e.clientX - m.e) / m.a, y = (e.clientY - m.f) / m.a; let b = null, bd = 26 / m.a; for (const n of G.names) { const d = Math.hypot(G.CITY[n].x - x, G.CITY[n].y - y); if (d < bd) { bd = d; b = n; } } let who = null; for (const q of dots) { const d = Math.hypot(q.x - x, q.y - y) * 1.25; if (d < Math.min(bd, 16 / m.a)) { bd = d; who = q.id; } } if (who) { e.stopPropagation(); return A.npc({ v: who }); } if (b) { e.stopPropagation(); A.city({ v: b }); } });
 // a road as map points, in the direction driven. Bends come from the database, so roads stay on land
@@ -111,18 +111,20 @@ const others = () => world.filter(w => w.mine !== Account.cur && G.CITY[w.spot] 
 // fetches who else is out there. Quiet when it cannot: the game never needs it
 async function mates() {
   if (!Account.email || !s || document.hidden) return; try { if (!profKnown) { prof = await Account.profile(); profKnown = Account.old === false; } world = await Account.world(); } catch (e) { return; }
-  drawMates(); if (sheet && sheet.k === 'ranks') { const y = dlg.scrollTop; drawSheet(); dlg.scrollTop = y; }
+  follow(); drawTraffic(); if (sheet && sheet.k === 'ranks') { const y = dlg.scrollTop; drawSheet(); dlg.scrollTop = y; }
 }
 setInterval(mates, 45000);
-function drawMates() {
-  const g = $('mo'); if (!s || !g) return; const px = vb[2] / Math.max(1, svg.clientWidth), k = px * 0.92, L = others(), used = [pos()];
-  const names = px < 0.6 || L.length <= 12;
-  const spots = L.map(w => { let p = w.nxt && linked(w.spot, w.nxt) ? along(w.spot, w.nxt, +w.along || 0) : G.CITY[w.spot]; const x0 = p.x, y0 = p.y; // trucks in one place fan out around it
-    for (let i = 0; i < 40 && used.some(u => Math.hypot(u.x - p.x, u.y - p.y) < 25 * px); i++) { const a = i * 1.05 + 0.5, r = 30 * px * (1 + Math.floor(i / 6)); p = { x: x0 + Math.cos(a) * r, y: y0 + Math.sin(a) * r, l: p.l }; } used.push(p); return p; }), tags = [];
-  g.innerHTML = L.map((w, i) => { const p = spots[i], wide = w.who.length * 3.4 * k, y = p.y + 24 * k, t = [p.x - wide, y - 7 * k, p.x + wide, y + 7 * k]; // a name is left off where it would cover another truck or name
-    const clear = names && !used.some(u => u !== p && u.x > t[0] - 12 * k && u.x < t[2] + 12 * k && u.y > t[1] - 13 * k && u.y < t[3] + 13 * k) && !tags.some(b => b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]); if (clear) tags.push(t);
-    return `<g class="mate" data-a="mate" data-v="${esc(w.id)}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${k})"><title>${esc(w.who)}</title><circle r="22" fill="transparent"/><circle r="14" fill="#8fd0f5" stroke="#141414" stroke-width="2"/><g transform="scale(${p.l ? -0.82 : 0.82} .82)"><path d="${truckOf(w.veh)}" fill="#141414"/><circle cx="-5.5" cy="5" r="2.8" fill="#141414" stroke="#8fd0f5"/><circle cx="5" cy="5" r="2.8" fill="#141414" stroke="#8fd0f5"/></g>${clear ? `<text y="27" text-anchor="middle">${esc(w.who)}</text>` : ''}</g>`; }).join('');
+// Their trucks move on by themselves between two looks: along the roads, from the place seen before to the newest one
+const mateAt = new Map(), placeOf = w => w.nxt && linked(w.spot, w.nxt) ? { a: w.spot, b: w.nxt, k: Math.max(0, Math.min(1, +w.along || 0)) } : { a: w.spot, b: w.spot, k: 0 };
+const bit = (a, b, k0, k1) => { const L = [], n = 12; for (let i = 0; i <= n; i++) { const p = along(a, b, k0 + (k1 - k0) * i / n); L.push([p.x, p.y]); } return L; };
+function between(o, n) { if (o.a === n.a && o.b === n.b) return o.a === o.b ? [] : bit(o.a, o.b, o.k, n.k); const P = o.b === n.a ? [n.a] : G.path(o.b, n.a) || [n.a]; return [...(o.a === o.b ? [] : bit(o.a, o.b, o.k, 1)), ...P.slice(1).flatMap((c, i) => road(P[i], c)), ...(n.a === n.b ? [] : bit(n.a, n.b, 0, n.k))]; }
+const span = P => P.slice(1).reduce((x, q, i) => x + Math.hypot(q[0] - P[i][0], q[1] - P[i][1]), 0);
+function follow() {
+  const L = others(), ids = new Set(L.map(w => w.id)); [...mateAt.keys()].forEach(id => ids.has(id) || mateAt.delete(id));
+  L.forEach(w => { const n = placeOf(w), T = mateAt.get(w.id), e = along(n.a, n.b, n.k); if (T && T.n.a === n.a && T.n.b === n.b && T.n.k === n.k) return; let P = T ? [[T.x, T.y], ...T.P, ...between(T.n, n)] : [], far = span(P); if (!T || far > R.MAP.leap || far < 0.01) return mateAt.set(w.id, { n, P: [], x: e.x, y: e.y, l: e.l, v: 0 }); T.n = n; T.P = P.slice(1); T.v = far / R.MAP.trail; });
 }
+// moves them on, and says whether anybody is still on the way
+function roll(dt) { let on = false; mateAt.forEach(T => { let m = T.v * dt; while (T.P.length && m > 0) { const [x, y] = T.P[0], d = Math.hypot(x - T.x, y - T.y); if (Math.abs(x - T.x) > 0.01) T.l = x < T.x; if (d <= m) { T.x = x; T.y = y; T.P.shift(); m -= d; } else { T.x += (x - T.x) * m / d; T.y += (y - T.y) * m / d; m = 0; } } if (T.P.length) on = true; }); return on; }
 const ago = n => n < 120 ? 'Just now' : n < 5400 ? `${Math.round(n / 60)} minutes ago` : n < 129600 ? `${Math.round(n / 3600)} hours ago` : `${Math.round(n / 86400)} days ago`, stars = w => w.rating === null ? 'New' : (+w.rating).toFixed(2);
 function mateSheet(S) {
   const w = world.find(x => x.id === S.v); if (!w) return '<h2>They have moved on</h2><button class="go" data-a="close">Close</button>';
@@ -348,17 +350,17 @@ function paintRoad(c, x) {
 }
 
 /* ---------- the driving loop: the page only moves the clock here ---------- */
-let cruise = speed, last = 0, carry = 0, saveAt = 0, rivalAt = 0, folkAt = 0;
+let cruise = speed, last = 0, carry = 0, saveAt = 0, rivalAt = 0;
 function loop(now) {
-  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; daylight(dt);
+  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; daylight(dt); if (s) flow(now, dt);
   if (!s || !s.trip || !playing || sheet || ui.tab !== 'trip') return;
   carry += dt * speed * R.CLK.gameMinPerSec; dist += dt * (40 + speed * 14); let r = '';
   while (carry >= 0.5 && !r && s.trip && !due()) { carry -= 0.5; r = G.step(s, 0.5); }
   if (s.thump) { const j = G.find(s, s.thump); delete s.thump; if (j && !r) toast(`A thump from the back. It could be the ${G.lowOf(j)}`); }
   top(); drawVan(); tripLine(); const c = $('road'); if (c) paintRoad(c, c.getContext('2d'));
-  wayMove(); if (now - folkAt > 700) { folkAt = now; drawFolk(); }
-  if (s.show && now - rivalAt > 400) { rivalAt = now; drawRivals(); const n = latest(); if (n && n !== newsSeen) { newsSeen = n; if (!r) toast(`${H.first(n[1])}: ${n[2]}`); } }
-  if (due() && !r) { playing = false; carry = 0; save(true); drawRivals(); return openSheet(dueSheet()); }
+  wayMove();
+  if (s.show && now - rivalAt > 400) { rivalAt = now; const n = latest(); if (n && n !== newsSeen) { newsSeen = n; if (!r) toast(`${H.first(n[1])}: ${n[2]}`); } }
+  if (due() && !r) { playing = false; carry = 0; save(true); return openSheet(dueSheet()); }
   if (now - saveAt > 4000) { saveAt = now; save(); }
   if (r) { carry = 0; if (r === 'arrived') arrive(); else if (r === 'event') { cruise = speed; speed = 1; openSheet({ k: 'event' }); } else if (r === 'charged') { drawTrip(); toast(`Charged ${n0(s.charged)} kWh in ${s.pump} minutes and got back on the road`); } else if (r === 'fueled') { drawTrip(); toast(`Stopped for fuel: ${units(s.filled.g)} for ${usd(s.filled.cost)}, ${s.pump} minutes`); } else if (r === 'checked') { drawTrip(); const bad = s.checked.was.filter(w => w.tie < R.CARE.loose).length; toast(`Stopped ${s.checked.min} minutes to check the load. ${bad ? 'Straps had come loose, and' : 'Everything'} is tight again`.replace('loose, and is', 'loose. Everything is')); } else if (r === 'dark') { playing = false; openSheet({ k: 'dark' }); } else { speed = 1; playing = false; drawTrip(); toast(r === 'hours' ? 'You are out of legal driving hours. Rest for 10 hours.' : r === 'low' ? `${auto() ? 'The battery' : 'Fuel'} is getting low` : 'You are getting drowsy. Rest soon.'); } save(true); }
 }
@@ -725,25 +727,57 @@ function finaleSheet(S) {
 }
 function showPast() { const q = s.shows, n = q ? q.n - (q.sat || 0) : 0; if (n < 1) return ''; return `<hr><h2>${HN}</h2><p>${n} ${n > 1 ? 'weeks' : 'week'} on the show, ${q.wins} won.</p>${q.hist.slice(0, 6).map(x => `<div class="row sp" style="flex-wrap:nowrap"><span>${day(x.t)}: ${nth(x.rank)}${x.rank > 1 ? `, behind ${esc(nameOf(x.top))}` : ''}</span>${plus(x.net)}</div>`).join('')}${q.last ? '<button data-a="lastshow">See the last results</button>' : ''}`; }
 let newsSeen = null; const latest = () => s && s.show && s.show.news[s.show.news.length - 1];
-function drawRivals() {
-  const g = $('mw'); if (!g) return; if (!s || !s.show) { if (g.innerHTML) g.innerHTML = ''; return; } const px = vb[2] / Math.max(1, svg.clientWidth), k = px * 0.92, used = [pos()];
-  g.innerHTML = s.show.cast.map((c, i) => { const w = H.where(c, s.t); let p = w.at ? G.CITY[w.at] : along(w.from, w.to, w.part); const x0 = p.x, y0 = p.y, l = p.l; for (let n = 0; n < 18 && used.some(u => Math.hypot(u.x - p.x, u.y - p.y) < 25 * px); n++) { const a = n * 1.05 + 2.4, r = 30 * px * (1 + Math.floor(n / 6)); p = { x: x0 + Math.cos(a) * r, y: y0 + Math.sin(a) * r }; } used.push(p); const V = w.q ? w.q.veh : c.v || C0(c.id).v;
-    return `<g class="mate" data-a="rival" data-v="${c.id}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${k})"><title>${esc(C0(c.id).name)}</title><circle r="22" fill="transparent"/><circle r="14" fill="${HUE[i]}" stroke="#141414" stroke-width="2"/><g transform="scale(${l ? -0.82 : 0.82} .82)"><path d="${truckOf(V)}" fill="#141414"/><circle cx="-5.5" cy="5" r="2.8" fill="#141414" stroke="${HUE[i]}"/><circle cx="5" cy="5" r="2.8" fill="#141414" stroke="${HUE[i]}"/></g><text y="27" text-anchor="middle">${esc(H.first(c.id))}</text></g>`; }).join('');
-}
 
 /* ---------- the other drivers in this career (world.js) ---------- */
 const X = window.WORLD, rigT1 = d => d.v + (d.t ? ` with ${d.t.toLowerCase()}` : ''), rate1 = r => r ? `${r.toFixed(1)} ${STAR}` : 'New', versus = m => `You finished ahead ${m.up} of ${m.n} ${m.n > 1 ? 'times' : 'time'}`;
 const showRec = h => !h || !h[0] ? 'First time' : `${h[0]} ${h[0] > 1 ? 'times' : 'time'}${h[1] ? `, won ${h[1]}` : `, best finish ${nth(h[2])}`}`;
 let folkOff = false, dots = [], introT = 0; try { folkOff = localStorage.getItem('oddloads.folk') === 'off'; } catch (e) { }
-const folkAtMap = d => { const w = X.where(d, s.t); return w.at ? G.CITY[w.at] : along(w.from, w.to, w.part); };
-// far out they are dots. Zoom in until there are few enough in view and they turn into trucks with names
-function drawFolk() {
-  const g = $('mn'); if (!g) return; dots = []; if (!s || !s.npc || folkOff) { g.innerHTML = ''; return; } const px = vb[2] / Math.max(1, svg.clientWidth), m = 20 * px, k = px * 0.92, me = pos();
-  const L = s.npc.d.filter(d => !d.show).map(d => ({ d, w: X.where(d, s.t) })).map(q => ({ ...q, p: q.w.at ? G.CITY[q.w.at] : along(q.w.from, q.w.to, q.w.part) })).filter(({ p }) => p.x > vb[0] - m && p.x < vb[0] + vb[2] + m && p.y > vb[1] - m && p.y < vb[1] + vb[3] + m), big = px < 0.62 && L.length <= 24, used = [me], gap = (big ? 25 : 8) * px;
-  g.innerHTML = L.map(({ d, w, p }) => { const x0 = p.x, y0 = p.y, l = p.l; if (w.at) p = { x: x0 + gap * 0.9, y: y0 - gap * 0.5 }; for (let n = 0; n < 24 && used.some(u => Math.hypot(u.x - p.x, u.y - p.y) < gap); n++) { const a = n * 1.05 + 1, r = gap * 1.15 * (1 + Math.floor(n / 6)); p = { x: x0 + Math.cos(a) * r, y: y0 + Math.sin(a) * r }; } used.push(p); const at = `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${k})`;
-    if (!big) { dots.push({ x: p.x, y: p.y, id: d.id }); return `<circle class="dot${d.co ? ' ours' : ''}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(4.2 * px).toFixed(2)}"/>`; }
-    return `<g class="mate" data-a="npc" data-v="${d.id}" transform="${at}"><title>${esc(C0(d.id).name)}</title><circle r="20" fill="transparent"/><circle r="13" fill="${d.co ? '#ffc600' : '#efe6d2'}" stroke="#141414" stroke-width="1.6"/><g transform="scale(${l ? -0.76 : 0.76} .76)"><path d="${truckOf(d.v)}" fill="#141414"/><circle cx="-5.5" cy="5" r="2.8" fill="#141414" stroke="#efe6d2"/><circle cx="5" cy="5" r="2.8" fill="#141414" stroke="#efe6d2"/></g><text y="26" text-anchor="middle">${esc(H.first(d.id))}</text></g>`; }).join('');
+const spotOnMap = w => w.at ? G.CITY[w.at] : along(w.from, w.to, w.part);
+/* Everybody else on the map: rivals, computer drivers and other players. Each keeps one picture for as long as they are there,
+   and moveTraffic() moves it a little every frame, so nothing skips. Two that would cover each other lean apart slowly.
+   Far out the computer drivers are dots. Zoom in until there are few enough in view and they turn into trucks with names */
+const traffic = new Map(), NS = 'http://www.w3.org/2000/svg'; let trafficOf = null, trafficT = 0, near = false, awake = true, lookAt = 0;
+const icon = (r, fill, sc, line, veh) => `<circle r="${r}" fill="${fill}" stroke="#141414" stroke-width="${line}"/><g class="flip" transform="scale(${sc})"><path d="${truckOf(veh)}" fill="#141414"/><circle cx="-5.5" cy="5" r="2.8" fill="#141414" stroke="${fill}"/><circle cx="5" cy="5" r="2.8" fill="#141414" stroke="${fill}"/></g>`;
+const pxNow = () => vb[2] / Math.max(1, svg.clientWidth);
+// who is out there now: works out what each one looks like, adds the new ones and drops the ones that left
+function drawTraffic() {
+  if (!$('mn')) return; if (trafficOf !== s) { traffic.forEach(b => b.el.remove()); traffic.clear(); trafficOf = s; } awake = true; if (!s) { dots = []; return; }
+  const px = pxNow(), m = 20 * px, want = [];
+  if (s.npc && !folkOff) { const L = s.npc.d.filter(d => !d.show), inView = L.filter(d => { const p = spotOnMap(X.where(d, s.t)); return p.x > vb[0] - m && p.x < vb[0] + vb[2] + m && p.y > vb[1] - m && p.y < vb[1] + vb[3] + m; }).length; near = px < 0.62 && inView <= (near ? 28 : 24); // a little slack, or they would flicker between dots and trucks
+    L.forEach(d => want.push({ key: 'n' + d.id, g: 'mn', at: () => X.where(d, s.t), gap: near ? 12.5 : 4, big: near, a: 'npc', v: d.id, name: C0(d.id).name, tag: H.first(d.id), ty: 26, hit: 20, sc: 0.76, art: near ? icon(13, d.co ? '#ffc600' : '#efe6d2', 0.76, 1.6, d.v) : '', cls: near ? 'mate' : `dot${d.co ? ' ours' : ''}` })); }
+  others().forEach(w => mateAt.has(w.id) && want.push({ key: 'm' + w.id, g: 'mo', trail: w.id, gap: 13, big: true, a: 'mate', v: w.id, name: w.who, tag: w.who, ty: 27, hit: 22, sc: 0.82, art: icon(14, '#8fd0f5', 0.82, 2, w.veh), cls: 'mate' }));
+  if (s.show) s.show.cast.forEach((c, i) => { const w = H.where(c, s.t); want.push({ key: 'r' + c.id, g: 'mw', at: () => H.where(c, s.t), gap: 13, big: true, a: 'rival', v: c.id, name: C0(c.id).name, tag: H.first(c.id), ty: 27, hit: 22, sc: 0.82, art: icon(14, HUE[i], 0.82, 2, w.q ? w.q.veh : c.v || C0(c.id).v), cls: 'mate' }); });
+  const keys = new Set(want.map(q => q.key)); const fresh = new Set(); traffic.forEach((b, k) => { if (!keys.has(k)) { b.el.remove(); traffic.delete(k); } });
+  want.forEach(q => { let b = traffic.get(q.key); const sig = q.cls + q.art + q.name; if (!b) { b = { x: 0, y: 0, lx: 0, ly: 0, turn: [...q.key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) }; traffic.set(q.key, b); fresh.add(b); } b.q = q; if (b.sig === sig) return; b.sig = sig; if (b.el) b.el.remove(); const e = b.el = document.createElementNS(NS, q.big ? 'g' : 'circle'); e.setAttribute('class', q.cls); b.face = null;
+    if (q.big) { e.dataset.a = q.a; e.dataset.v = q.v; e.innerHTML = `<title>${esc(q.name)}</title><circle r="${q.hit}" fill="transparent"/>${q.art}<text y="${q.ty}" text-anchor="middle">${esc(q.tag)}</text>`; } $(q.g).append(e); });
+  { const late = Math.abs(s.t - trafficT) > R.MAP.skip; if (fresh.size || late) for (let i = 0; i < 90; i++) lean(0.04, late && !i, late ? null : fresh); } // new on the map, or a long time went by: everybody is simply where they are
+  moveTraffic(0); if (!playing) tags();
 }
+// one small step: where everybody is, and leaning apart where they would overlap. Offsets are in screen pixels, so zooming keeps them
+function lean(dt, jump, only) {
+  const px = pxNow(), me = pos(), B = [...traffic.values()], skip = jump || Math.abs(s.t - trafficT) > R.MAP.skip; let moving = false; trafficT = s.t;
+  B.forEach(b => { const T = b.q.trail && mateAt.get(b.q.trail), w = b.q.at && b.q.at(), p = T || (w ? spotOnMap(w) : { x: b.bx, y: b.by }), town = w ? w.at : T && !T.P.length && T.n.a === T.n.b;
+    if (skip || b.bx === undefined) b.lx = b.ly = 0; else { const dx = b.bx - p.x, dy = b.by - p.y; if (Math.hypot(dx, dy) > R.MAP.hop) { b.lx += dx; b.ly += dy; } } // a sudden move to the next town is driven there quickly instead
+    const f = only ? 1 : Math.exp(-dt * 2.2); b.lx *= f; b.ly *= f; if (Math.hypot(b.lx, b.ly) > 0.05 * px) moving = true; else b.lx = b.ly = 0;
+    b.bx = p.x; b.by = p.y; if (p.l !== undefined) b.l = p.l; b.hx = town ? b.q.gap * 1.8 : 0; b.hy = town ? -b.q.gap : 0; b.sx = (p.x + b.lx) / px + b.x; b.sy = (p.y + b.ly) / px + b.y; b.fx = (b.hx - b.x) * 1.5; b.fy = (b.hy - b.y) * 1.5; });
+  const mx = me.x / px, my = me.y / px, push = (b, x, y, gap, turn) => { let dx = b.sx - x, dy = b.sy - y, d = Math.hypot(dx, dy); if (d >= gap) return; if (d < 0.5) { dx = Math.cos(turn); dy = Math.sin(turn); d = 1; } const k = (gap - Math.min(d, gap)) * 9 / d; b.fx += dx * k; b.fy += dy * k; };
+  B.forEach((b, i) => { push(b, mx, my, b.q.gap + 16, b.turn); for (let n = i + 1; n < B.length; n++) { const c = B[n], gap = b.q.gap + c.q.gap; if (Math.abs(b.sx - c.sx) >= gap || Math.abs(b.sy - c.sy) >= gap) continue; push(b, c.sx, c.sy, gap, b.turn); push(c, b.sx, b.sy, gap, b.turn + Math.PI); } });
+  B.forEach(b => { if (only && !only.has(b)) return; const v = Math.hypot(b.fx, b.fy), k = Math.min(1, R.MAP.lean / (v || 1)) * dt; b.x += b.fx * k; b.y += b.fy * k; if (v > 1.5) moving = true; });
+  return moving;
+}
+function moveTraffic(dt) {
+  if (!s || !traffic.size) { dots = []; return; } const rolling = roll(dt), px = pxNow(), moving = lean(dt); awake = rolling || moving; dots = [];
+  traffic.forEach(b => { const x = b.bx + b.lx + b.x * px, y = b.by + b.ly + b.y * px, k = px * 0.92; b.mx = x; b.my = y;
+    if (!b.q.big) { b.el.setAttribute('cx', x.toFixed(2)); b.el.setAttribute('cy', y.toFixed(2)); b.el.setAttribute('r', (4.2 * px).toFixed(2)); dots.push({ x, y, id: b.q.v }); return; }
+    b.el.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k.toFixed(4)})`); const l = !!b.l; if (b.face !== l) { b.face = l; b.el.querySelector('.flip').setAttribute('transform', `scale(${l ? -b.q.sc : b.q.sc} ${b.q.sc})`); } });
+}
+// the name of another player is left off where it would cover another truck or name
+function tags() {
+  const px = pxNow(), k = px * 0.92, B = [...traffic.values()].filter(b => b.q.trail), few = px < 0.6 || B.length <= 12, me = pos(), all = [{ mx: me.x, my: me.y }, ...B], used = [];
+  B.forEach(b => { const slack = b.named ? 3 * k : 0, wide = b.q.tag.length * 3.4 * k, y = b.my + 24 * k, t = [b.mx - wide + slack, y - 7 * k + slack, b.mx + wide - slack, y + 7 * k - slack]; b.named = few && !all.some(u => u !== b && u.mx > t[0] - 12 * k && u.mx < t[2] + 12 * k && u.my > t[1] - 13 * k && u.my < t[3] + 13 * k) && !used.some(u => u[0] < t[2] && t[0] < u[2] && u[1] < t[3] && t[1] < u[3]); if (b.named) used.push(t); b.el.lastElementChild.style.display = b.named ? '' : 'none'; });
+}
+// every frame, also while you stand still, because other players keep driving
+function flow(now, dt) { if (!svg.clientWidth || document.hidden) return; const on = playing && s.trip && !sheet; if (!on && !awake) return; if (now - lookAt > 500) { lookAt = now; drawTraffic(); tags(); } moveTraffic(dt); }
 const inTown = c => { const L = s.npc ? s.npc.d.filter(d => !d.show && X.where(d, s.t).at === c).slice(0, 4) : []; return L.length ? `<div><h3>In town</h3>${L.map(npcRow).join('')}</div>` : ''; };
 const npcRow = d => `<button class="rank" data-a="npc" data-v="${d.id}">${face(d.id)}<span class="nm"><b>${esc(C0(d.id).name)}</b><small>${esc(X.doing(d, s.t))}</small></span></button>`;
 function npcSheet(S) {
@@ -896,7 +930,7 @@ function drawSheet() {
   if (S.k === 'new') h = conf('Start over?', 'This replaces your current career. It cannot be undone.', 'new', '', 'Start over');
   $('sheetin').innerHTML = h; pictures();
 }
-function draw() { if (!s) return; if (s.lost && !sheet) openSheet({ k: 'lost', v: s.lost }); if (!sheet && !s.ev && due()) { playing = false; openSheet(dueSheet()); } app.dataset.tab = ui.tab; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.v === ui.tab); if (b.dataset.v === 'trip') b.textContent = s.jobs.length ? `Trip (${s.jobs.length})` : 'Trip'; if (b.dataset.v === 'jobs') b.textContent = !s.show && s.con && s.con.unread ? `Jobs (${s.con.unread})` : 'Jobs'; if (b.dataset.v === 'rig') b.textContent = s.co && s.co.unread ? `My Rig (${s.co.unread})` : 'My Rig'; }); top(); drawRoute(); ({ jobs: s.show ? drawShow : drawJobs, trip: drawTrip, rig: drawRig, shop: drawShop, more: drawMore })[ui.tab](); drawVan(); drawPins(); drawRivals(); drawFolk(); }
+function draw() { if (!s) return; if (s.lost && !sheet) openSheet({ k: 'lost', v: s.lost }); if (!sheet && !s.ev && due()) { playing = false; openSheet(dueSheet()); } app.dataset.tab = ui.tab; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.v === ui.tab); if (b.dataset.v === 'trip') b.textContent = s.jobs.length ? `Trip (${s.jobs.length})` : 'Trip'; if (b.dataset.v === 'jobs') b.textContent = !s.show && s.con && s.con.unread ? `Jobs (${s.con.unread})` : 'Jobs'; if (b.dataset.v === 'rig') b.textContent = s.co && s.co.unread ? `My Rig (${s.co.unread})` : 'My Rig'; }); top(); drawRoute(); ({ jobs: s.show ? drawShow : drawJobs, trip: drawTrip, rig: drawRig, shop: drawShop, more: drawMore })[ui.tab](); drawVan(); drawPins(); drawTraffic(); }
 const go = t => { ui.tab = t; if (t !== 'trip') playing = false; draw(); panel.scrollTop = 0; };
 
 /* ---------- every tap comes through here ---------- */
@@ -959,7 +993,7 @@ const A = {
   careers, opencareer: d => openCareer(d.v), delask: d => { const c = sheet.L.find(x => x.slot === d.v); openSheet({ k: 'delc', v: d.v, name: c.who || 'this career' }); }, delgo: async () => { const v = sheet.v; try { await Account.remove(v); Account.forget(v); toast('Deleted'); } catch (e) { return toast(e.say || 'Could not delete it. Try again in a moment.'); } if (!s) { closeSheet(); return enter(); } careers(); },
   keepit: () => { closeSheet(); sync(true); toast('Keeping it'); }, letgo: () => { s = null; closeSheet(); Account.forget(Account.cur); enter(); },
   mate: d => { if (!svg.dataset.drag) openSheet({ k: 'mate', v: d.v, from: sheet && sheet.k === 'ranks' ? { ...sheet, top: dlg.scrollTop } : null }); }, rankby: d => { sheet.by = d.v; drawSheet(); }, rankall: () => { ranksOff = !ranksOff; try { localStorage.setItem('oddloads.ranks', ranksOff ? 'players' : 'all'); } catch (e) { } drawSheet(); },
-  ranks: async () => { openSheet({ k: 'ranks', busy: true }); const S = sheet; try { world = await Account.world(); } catch (e) { S.bad = e.say || 'Could not load it. Try again in a moment.'; } S.busy = false; drawMates(); if (sheet === S) drawSheet(); },
+  ranks: async () => { openSheet({ k: 'ranks', busy: true }); const S = sheet; try { world = await Account.world(); } catch (e) { S.bad = e.say || 'Could not load it. Try again in a moment.'; } S.busy = false; follow(); drawTraffic(); if (sheet === S) drawSheet(); },
   share: async () => { openSheet({ k: 'share', on: !!(prof && prof.share), name: prof && prof.username }); const S = sheet; if (profKnown) return; try { prof = await Account.profile(); profKnown = Account.old === false; S.on = !!(prof && prof.share); S.name = prof && prof.username; } catch (e) { S.bad = e.say || 'Try again in a moment.'; } if (sheet === S) drawSheet(); },
   shareon: d => { sheet.name = $('uname').value; sheet.on = !!d.v; drawSheet(); },
   sharesave: async () => { const S = sheet, name = $('uname').value.trim(), bad = t => { const n = $('uerr'); if (n) n.textContent = t; }; if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) return bad('Usernames are 3 to 20 letters, numbers or underscores.'); const p = { username: name, share: S.on };
@@ -978,7 +1012,7 @@ Object.assign(A, {
   coperk: d => { sheet.p = sheet.p.includes(d.v) ? sheet.p.replace(d.v, '') : sheet.p + d.v; keepTop(); }, cocut: d => { sheet.cut = +d.v; keepTop(); }, cobonus: d => { sheet.bonus = +d.v; keepTop(); },
   cooffer: () => { const S = sheet, was = X.find(s, S.v).co, e = K.offer(s, S.v, S.cut, S.p, S.bonus); if (e) return toast(e); const n = C0(S.v).name.split(' ')[0]; if (was) drawSheet(); else { closeSheet(); } draw(); save(true); toast(was ? 'Terms changed' : `${n} drives for you now`); },
   colet: () => { sheet.sure = true; keepTop(); }, coletgo: () => { const n = C0(sheet.v).name; K.part(s, sheet.v); closeSheet(); draw(); save(true); toast(`${n} is on their own again`); },
-  npc: d => { if (!svg.dataset.drag) openSheet({ k: 'npc', v: d.v, from: sheet ? { ...sheet, top: dlg.scrollTop } : null }); }, npcs: d => openSheet({ k: 'npcs', by: 'got' }), npcby: d => { sheet.by = d.v; drawSheet(); }, npcmap: () => { folkOff = !folkOff; try { localStorage.setItem('oddloads.folk', folkOff ? 'off' : 'on'); } catch (e) { } drawMore(); drawFolk(); }, npcgo: d => { const n = X.find(s, d.v); if (!n) return; const p = folkAtMap(n); closeSheet(); go('trip'); const w = 150, h = 95; setVB([p.x - w / 2, p.y - h / 2, w, h]); drawFolk(); },
+  npc: d => { if (!svg.dataset.drag) openSheet({ k: 'npc', v: d.v, from: sheet ? { ...sheet, top: dlg.scrollTop } : null }); }, npcs: d => openSheet({ k: 'npcs', by: 'got' }), npcby: d => { sheet.by = d.v; drawSheet(); }, npcmap: () => { folkOff = !folkOff; try { localStorage.setItem('oddloads.folk', folkOff ? 'off' : 'on'); } catch (e) { } drawMore(); drawTraffic(); }, npcgo: d => { const n = X.find(s, d.v); if (!n) return; const p = spotOnMap(X.where(n, s.t)); closeSheet(); go('trip'); const w = 150, h = 95; setVB([p.x - w / 2, p.y - h / 2, w, h]); },
   lineupgo: () => { s.show.lined = 1; save(true); openSheet(dueSheet()); }, lotnext: () => { if (!sheet || sheet.k !== 'lot') return; sheet.at = Math.min(SCENES, sheet.at + 1); drawSheet(); dlg.scrollTop = 0; }, lotskip: () => { sheet.at = SCENES; drawSheet(); dlg.scrollTop = 0; }, lotback: () => { if (!sheet || sheet.k !== 'lot' || !sheet.at) return; clearTimeout(lotT); sheet.hand = 1; sheet.at--; drawSheet(); dlg.scrollTop = 0; }, lotgo: () => { clearTimeout(lotT); H.start(s); save(true); openSheet(dueSheet()); if (matchMedia('(hover:hover) and (pointer:fine)').matches && $('mybid')) $('mybid').focus({ preventScroll: true }); },
   bid: d => { const l = H.liveLot(s), e = H.bid(s, +d.v); if (e) return toast(e); bidsNow(l); $('mybid').value = ''; save(); }, bidown: () => A.bid({ v: String($('mybid').value).replace(/[$,\s]/g, '') || 0 }), bidout: () => { H.quit(s); drawSheet(); dlg.scrollTop = 0; save(true); },
   aucnext: () => { if (H.liveLot(s) || H.out(s)) return openSheet(dueSheet()); const any = s.jobs.length; closeSheet(); save(true); go(any ? 'trip' : 'jobs'); fit(); }, aucend: () => { closeSheet(); draw(); }, satgo: () => { H.sitOut(s); closeSheet(); save(true); go('jobs'); }, satagain: () => { A.satgo(); openSheet({ k: 'showinfo' }); },

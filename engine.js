@@ -7,6 +7,7 @@ const D = root.DATA;
 /* ---------- settings: every tunable number lives here ---------- */
 const R = {
   VERSION: 1,
+  MAP: { trail: 47, leap: 210, skip: 120, hop: 3, lean: 60 }, // how the other trucks move on the map: seconds between two looks at another player, the longest way they are shown driving it, minutes that count as a long time, a sudden move, and pixels a second when leaning apart
   CLK: { gameMinPerSec: 1, speeds: [1, 5, 20], startHour: 8 },
   SLP: { dayDrain: 5.5, nightDrain: 8, nightFrom: 22, nightTo: 6, drowsy: 35, exhausted: 15,
          van: { hours: 6, to: 70, cost: 0 }, motel: { hours: 8, to: 100, cost: 65 }, nap: { hours: 2, tops: [50, 40, 30], cost: 0 }, // each nap since your last real sleep tops out lower
