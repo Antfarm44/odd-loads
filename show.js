@@ -14,25 +14,27 @@ function joinNo(s) {
   if (s.show) return 'You are on the show already'; if (s.trip) return 'Park in a city first'; if (s.jobs.length) return 'Finish or cancel your booked jobs first'; if (s.totals.jobs < W.jobs) return `They want shippers with ${W.jobs} finished deliveries. You have ${s.totals.jobs}`;
   if (s.cash < W.cash) return `You need at least $${W.cash} for the road`; if (s.note && s.note.miss) return 'Catch up on your vehicle loan first'; return '';
 }
-// Pickup cities are fixed before anybody bids, so they can be announced early.
+// The host city: somewhere near the player with enough other cities around it. Everybody is brought there, so nobody starts closer than anybody else
+const around = c => G.names.filter(x => { const m = miles(c, x); return m >= W.reach[0] && m <= W.reach[1]; });
+function hostOf(s, r) { const L = G.names.filter(c => around(c).length >= 7).sort((a, b) => miles(s.city, a) - miles(s.city, b)), near = L.filter(c => miles(s.city, c) <= W.host); return any(r, near.length ? near : L.slice(0, 1)); }
+// Pickup cities are worked out from the number of the show, all of them within reach of the host city.
 // Weeks begun before v0.20 (no S.one) keep their three auctions
 const roundsOf = S => S && !S.one ? W.before : W.rounds;
-const cityList = (s, n) => { const old = s.show && !s.show.one, L = roundsOf(s.show); const r = G.rng(s.seed * 41 + n * 6151 + 3), o = []; r(); return L.map(q => Array.from({ length: q[1] + (old ? 1 : 2) }, () => { let c; do c = any(r, G.names); while (o.includes(c)); o.push(c); return c; })); };
+const cityList = (s, n) => { const old = s.show && !s.show.one, pool = s.show && s.show.host ? around(s.show.host) : G.names, L = roundsOf(s.show); const r = G.rng(s.seed * 41 + n * 6151 + 3), o = []; r(); return L.map(q => Array.from({ length: Math.min(pool.length, q[1] + (old ? 1 : 2)) }, () => { let c; do c = any(r, pool); while (o.includes(c)); o.push(c); return c; })); };
 // how many shipments a round has. A big cast adds one
 const count = (S, k) => roundsOf(S)[k][1] + (S.cast.length > 5 ? 1 : 0) + (S.one && S.cast.length > 6 ? 1 : 0) - (S.cast.length < 3 ? 1 : 0);
-// { at, cities } for the next auction once it is announced: the first one of the coming show, or a later one while you are on it
+// { at, cities } for the next auction of a week begun before v0.20, once it is announced. Shows since then never tell the cities ahead
 function ahead(s) {
-  const S = s.show, q = s.shows || { n: 0 }; if (S) { const t = nextRound(s); return t && t - s.t <= W.ahead * 60 ? { at: t, cities: cityList(s, S.n)[S.next].slice(0, count(S, S.next)) } : null; }
-  return { at: s.t, cities: cityList(s, q.n + 1)[0].slice(0, W.rounds[0][1]) };
+  const S = s.show, t = nextRound(s); return t && t - s.t <= W.ahead * 60 ? { at: t, cities: cityList(s, S.n)[S.next].slice(0, count(S, S.next)) } : null;
 }
 // everybody starts the week rested: full energy, and all legal driving hours available. Once a show, and at most once a day, so that joining and leaving is no way to skip sleep. Weeks begun before v0.20.3 get it when the career is opened (modern in engine.js)
 function refresh(s) { if (!s.show || s.show.rested) return; s.show.rested = 1; s.show.was = [s.energy, s.drove, s.naps, (s.shows || {}).rest]; if (s.shows) s.shows.rest = Math.round(s.t); s.energy = 100; s.drove = 0; s.naps = 0; G.log(s, 'SHOW-13', 'Fully rested for Haul or Nothing, with all your legal driving hours'); }
 // A show only ever starts here, when the player asks for it. There is no wait between shows
 function join(s) {
   const no = joinNo(s); if (no) return no; const q = s.shows = s.shows || { n: 0, wins: 0, met: {}, recent: [], hist: [] }, r = G.rng(s.seed * 31 + Math.floor(s.t) + q.n * 7717); r(); q.n++;
-  const cast = casting(s, q, r), ids = cast.map(c => c.id); q.recent = [...ids, ...q.recent].slice(0, 25);
-  s.show = { one: 1, n: q.n, t0: s.t, end: s.t + W.days * 1440, k: Math.floor(r() * 1e9), next: 0, live: false, lots: [], side: [], sided: 0, sideAt: 0, led: {}, done: [], news: [], cash0: s.cash, intro: true, cast };
-  G.log(s, 'SHOW-1', `Joined Haul or Nothing number ${q.n} against ${ids.map(id => CAST[id].name).join(', ')}`); if (s.t - q.rest < 1440) s.show.rested = 1; refresh(s); tick(s); return '';
+  const host = hostOf(s, r), from = s.city, cast = casting(s, q, r), ids = cast.map(c => c.id); q.recent = [...ids, ...q.recent].slice(0, 25);
+  cast.forEach(c => { c.at = host; }); s.city = host; s.show = { one: 1, host, from, n: q.n, t0: s.t, end: s.t + W.days * 1440, k: Math.floor(r() * 1e9), next: 0, live: false, lots: [], side: [], sided: 0, sideAt: 0, led: {}, done: [], news: [], cash0: s.cash, intro: true, cast };
+  G.log(s, 'SHOW-1', `Joined Haul or Nothing number ${q.n} against ${ids.map(id => CAST[id].name).join(', ')}. Everybody starts in ${host}`); if (s.t - q.rest < 1440) s.show.rested = 1; refresh(s); tick(s); return '';
 }
 // who gets the call: drivers from the living world, as they are today. Good records and past winners come up more, with first-timers mixed in.
 // The number of rivals is all over the place in the first shows and then settles
@@ -95,14 +97,14 @@ function twistOf(r, j, can) {
 function makeLot(s, r, city, roomy) {
   const used = s.show.lots.map(l => l.key), at = G.here(s);
   for (let i = 0; i < 400; i++) {
-    const key = any(r, KEYS); if (used.includes(key)) continue; const from = i < 320 ? city : any(r, G.names), n = s.nextJob + i, j = G.makeJob(n, s.seed + 77, 0, s.t, `${key}-${1 + Math.floor(r() * 1e6)}`, from); if (!j || j.from === j.to || j.mi < 220 || j.mi > 1300) continue;
+    const key = any(r, KEYS); if (used.includes(key)) continue; const from = i < 320 ? city : any(r, s.show.host ? around(s.show.host) : G.names), n = s.nextJob + i, j = G.makeJob(n, s.seed + 77, 0, s.t, `${key}-${1 + Math.floor(r() * 1e6)}`, from); if (!j || j.from === j.to || j.mi < 220 || j.mi > 1300) continue;
     const o = { at, t: s.t, v: G.veh(s), t0: G.trl(s), can: legal(s) }; let p = plan(o, j); if (!p || p.wait > 40) continue;
     delete j.rare; delete j.rid; Object.assign(j, { show: true, minr: 0, minj: 0, need: Math.min(5, j.need) }); s.nextJob = n + 1;
     if (j.gearCost && r() < 0.5) { j.payer = 'you'; j.yours = j.gearCost; }
     twistOf(r, j, legal(s));
     p = plan(o, j); const ways = s.show.cast.map(c => { return plan({ at: c.at, t: s.t, v: rigV(c), t0: rigT(c), can: license(c) }, j); }).filter(Boolean), typ = [p, ...ways].sort((a, b) => a.hrs - b.hrs)[Math.floor((ways.length + 1) / 2)], left = (s.show.end - s.t) / 60;
     const hrs = Math.round(typ.hrs * uni(r, 1.05, 1.4) + uni(r, 2, 10) + (roomy ? uni(r, ...W.roomy) : 0)); if (hrs > left - 1) continue;
-    const mid = [p, ...ways].map(q => q.sum + q.wage).sort((a, b) => a - b)[Math.floor((ways.length + 1) / 2)], open = Math.ceil(Math.max(700, mid * uni(r, 1.45, 2)) / 50) * 50;
+    const mid = [p, ...ways].map(q => q.sum + q.wage).sort((a, b) => a - b)[Math.floor((ways.length + 1) / 2)], open = Math.ceil(Math.max(700, mid * (s.show.host ? W.fee : 1) * uni(r, 1.45, 2)) / 50) * 50;
     return { key, j, hrs, open, cur: open, lead: '', last: {}, out: [], f: {}, going: 0, talk: [], picky: r() < 0.3, st: 'up' };
   }
   return null;
@@ -120,7 +122,7 @@ const liveLot = s => s.show && s.show.live ? s.show.lots.find(l => l.st === 'up'
 function floors(s, l, r) {
   s.show.cast.forEach(c => { const C = CAST[c.id], busy = Math.max(0, c.free - s.t) / 60, p = plan({ at: c.at, t: s.t, v: rigV(c), t0: rigT(c), can: license(c), mph: 62 * C.s }, l.j); if (!p) { l.out.push(c.id); return; }
     const hrs = busy + p.hrs, over = Math.max(0, hrs - l.hrs), risk = over > 0 ? 1 + Math.ceil(over / 24) * W.late * C.k : 1; if (over > 30 || busy > (s.show.one ? W.busy : 36) || s.t + hrs * 60 > s.show.end) { l.out.push(c.id); return; }
-    l.f[c.id] = Math.round((p.sum + p.wage) * (1 + C.g) * risk * clamp(1 + (1 - C.k) * G.norm(r) * 0.4, 0.55, 1.7) * (LOVE[l.key] === C.love ? 0.88 : 1)); });
+    l.f[c.id] = Math.round((p.sum + p.wage) * (s.show.host ? W.fee : 1) * (1 + C.g) * risk * clamp(1 + (1 - C.k) * G.norm(r) * 0.4, 0.55, 1.7) * (LOVE[l.key] === C.love ? 0.88 : 1)); });
 }
 // something they have not said yet in this auction, or nothing
 const fresh = (r, l, id, k) => { const L = CAST[id].say[k].filter(x => !l.talk.some(q => q[1] === x)); return L.length ? any(r, L) : ''; };
@@ -253,6 +255,7 @@ function news(s, id, t, at) { s.show.news.push([Math.round(at), id, t]); if (s.s
 const out = s => { const S = s.show; return !!S && !!S.one && !S.live && S.next >= roundsOf(S).length && !S.lots.some(l => l.by === 'you') && !S.sided && !s.jobs.length && !s.trip; };
 function sitOut(s) {
   if (!out(s)) return; const S = s.show, q = s.shows; if (s.t - S.t0 > 1) { G.rentMeter(s); G.rentBack(s); } else if (S.was) { [s.energy, s.drove, s.naps, q.rest] = S.was; if (q.rest === undefined) delete q.rest; } // the free rest was for the show
+  if (S.from && s.t - S.t0 <= 1) s.city = S.from; // and so was the ride to the host city
   const L = S.cast.map(c => { const led = books(c, S.end, true); return { id: c.id, led, net: Math.round(total(led)) }; }).sort((a, b) => b.net - a.net); q.sat = (q.sat || 0) + 1; s.show = null; home(s, S, L); G.log(s, 'SHOW-14', 'Won no shipments, so sat out the week on Haul or Nothing'); G.fillBoard(s);
 }
 const canWrap = s => s.show && !s.show.live && !s.jobs.length;

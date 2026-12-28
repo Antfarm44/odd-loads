@@ -12,7 +12,7 @@ const D=s.npc.d,kb=JSON.stringify(s.npc).length/1e3;A(new Set(D.map(d=>d.id)).si
 /* everybody works the way they like to, and shared trips make sense: it all fits, nobody plans to be late, and no huge detours */
 {const Y=c.WAYS,t=JSON.parse(JSON.stringify(s));let trips=0,multi=0,far=0,slips=0,all=0,late=0;const seen=new Set();
 for(let h=0;h<200;h++){t.cash=5000;G.pass(t,360);for(const d of t.npc.d){const q=d.q,st=Y.style(d.id);if(st.no.includes('tow'))A(!d.t,'no trailer for '+d.id);if(st.no.includes('cdl'))A(!/tractor/.test(d.v),d.id);if(d.b)A(X.find(t,d.b)&&!d.co);if(!q||!q.l||seen.has(d.id+q.t0+q.l.length))continue;seen.add(d.id+q.t0+q.l.length);trips++;const S=Y.stops(q.l),on=new Set;if(st.no.includes('one'))A.equal(q.l.length,1);A(q.l.length<=R.WAYS.trip);
- for(const x of S){if(x.k==='d')on.delete(x.x);else if(x.x.m!=='gone')on.add(x.x);A(on.size<=5);if(on.size>1)A(Y.packs([...on].map(y=>y.z),X.rigsOf(d)),'fits: '+d.id)}
+ for(const x of S){if(x.k==='d')on.delete(x.x);else if(x.x.m!=='gone')on.add(x.x);A(on.size<=5);if(on.size>1&&x.k==='p')A(Y.packs([...on].map(y=>y.z),X.rigsOf(d)),'fits: '+d.id)}
  A.equal(S[S.length-1].t,q.drop);A(S.every((x,i)=>!i||x.t>=S[i-1].t));A.equal(on.size,0);for(const x of q.l){all++;if(x.m)slips++;A(x.d>=x.p&&x.p>=q.t0);if(x.d>x.due)late++}
  if(q.l.length>1){multi++;const alone=q.l.reduce((a,x)=>a+G.miles(x.a,x.b),0);if(q.mi>alone+900)far++}}}
 A(multi>trips*.3,'shared trips '+multi+' of '+trips);A(far<multi*.05,'long ways round '+far);A(late<all*.12,'late '+late+' of '+all);A(slips>0&&slips<all*.06,'mistakes '+slips+' of '+all);console.log(`${trips} trips, ${multi} with more than one load, ${(slips/all*100).toFixed(1)}% mistakes, ${(late/all*100).toFixed(1)}% late`)}
