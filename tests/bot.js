@@ -35,6 +35,7 @@ function decide(s) {
   if (!s.reg && !s.regDue && s.cash > 900) return { do: 'reg', why: 'Getting registered for bigger rigs.' };
   const hl = G.hoursLeft(s); const how = s.rests || 'best', bedFor = () => how === 'motel' || how === 'best' && s.cash > 500 ? 'motel' : how === 'nap' ? 'nap' : how === 'mix' && !s.naps ? 'nap' : 'van';
   if (s.trip && hl !== null && hl < 0.2) return { do: 'sleep', kind: how === 'nap' ? 'van' : bedFor(), full: true, why: 'Out of legal hours.' };
+  if (s.trip && s.useway && root.ROUTE && s.jobs.length && root.ROUTE.due(s, 300)) { const w = root.ROUTE.look(s, 300), x = (w.picks || [])[0]; if (x) return { do: 'accept', n: x.j.n, why: `Along the route: ${x.j.title}.` }; const q = root.ROUTE.turn(s, w.B); if (q) return { do: 'reroute', to: q.c, n: q.x.n, why: `Going to ${q.c} first.` }; }
   if (s.trip) return s.energy < 37 ? { do: 'sleep', kind: bedFor(), full: hl !== null && hl < 5, why: 'Energy is low, so it is time to sleep.' } : { do: 'go', why: `Driving to ${s.trip.to}.` };
   for (const j of s.jobs) { const st = G.permitState(s, j); if (st === 'missing' || st === 'wrong') return { do: 'permit', n: j.n, why: 'Applying for permits.' }; }
   const dl = G.nextDrop(s); if (dl) return { do: 'deliver', n: dl.n, why: `Dropping off the ${dl.item.toLowerCase()}.` };
@@ -48,7 +49,7 @@ function decide(s) {
   const hold = s.jobs.find(j => j.at && G.permitState(s, j) === 'waiting'); if (hold) return { do: 'permitwait', n: hold.n, why: 'Waiting for permits.' };
   const on = s.jobs.find(j => j.at), bk = s.show && s.show.one ? on ? null : [...s.jobs].sort((a, b) => a.due - b.due)[0] : s.jobs.find(j => !j.at);
   // s.useway: take what Premium suggests along the route, and make the stops in the order it plans
-  if (s.useway && s.jobs.length && root.ROUTE) { const w = root.ROUTE.look(s), x = (w.picks || [])[0]; if (x) return { do: 'accept', n: x.j.n, why: `Along the route: ${x.j.title}.` }; const q = w.B && w.B.seq[0]; if (q && q.x) return { do: 'drive', to: q.c, n: q.x.n, why: `Next stop on the route: ${q.c}.` }; }
+  if (s.useway && s.jobs.length && root.ROUTE) { const w = root.ROUTE.look(s, 300), x = (w.picks || [])[0]; if (x) return { do: 'accept', n: x.j.n, why: `Along the route: ${x.j.title}.` }; const q = w.B && w.B.seq[0]; if (q && q.x) return { do: 'drive', to: q.c, n: q.x.n, why: `Next stop on the route: ${q.c}.` }; }
   if (on && !bk && s.jobs.length < 3) { const x = bestJob(s, s.city, 130, on.to); if (x && G.miles(x.from, on.to) < G.miles(s.city, on.to) + 60) return { do: 'accept', n: x.n, why: `Room for one more: ${x.title}.` }; }
   if (bk) return { do: 'drive', to: bk.from, n: bk.n, why: `Heading to the pickup in ${bk.from}.` };
   if (on) return { do: 'drive', to: on.to, n: on.n, why: `Heading to the drop-off in ${on.to}.` };

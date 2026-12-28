@@ -1,4 +1,4 @@
-const {G,Bot}=require('./load.js');
+const {G,Bot,ROUTE}=require('./load.js');
 function doPickup(s,j){for(let k=0;k<12;k++){if(!s.jobs.includes(j)||j.at)return;const a=Bot.atPickup(s,j);
  if(a.do=='twist'){j.tdone=true;G.choose(s,G.TWP[j.tw].o[a.i],j)}else if(a.do=='measure')G.measure(s,j);else if(a.do=='photo')G.photo(s,j);
  else if(a.do=='ask'){st.wrong++;j.asked=true;if(G.ask(s,j,a.x).ok)st.paidmore++}else if(a.do=='keep')j.reported='kept';else if(a.do=='walk'){G.walk(s,j);st.walk++}else if(a.do=='cant'){G.cantFit(s,j);st.cant++}else if(a.do=='load'){const c=G.place(s,j,a.p);if(!c.ok)throw Error('place '+c.t);if(c.moved&&c.moved.items.length)st.loadshuf=(st.loadshuf||0)+1}}}
@@ -14,7 +14,7 @@ function cont(s,jobs){let n=0;const seed=s.seed;
   else if(a.do=='park')G.parkNight(s);else if(a.do=='reg'){const e=G.applyReg(s);if(e)throw Error(e)}else if(a.do=='permit'){const j=G.find(s,a.n);if(G.getPermit(s,j)){if(!j.at)G.cancel(s,j.n);else{s.cash+=5000;st.broke=(st.broke||0)+1}}st.permits=(st.permits||0)+1}else if(a.do=='permitwait')G.waitPermit(s,G.find(s,a.n));
   else if(a.do=='loan'){G.loan(s);st.loan++}else if(a.do=='payloan')G.payLoan(s);else if(a.do=='odd'){G.oddJob(s);st.odd++}else if(a.do=='repair')G.repair(s);
   else if(a.do=='buy'){const e=G.buy(s,a.id);if(e)throw Error(e)}else if(a.do=='veh'){const e=G.buyVehicle(s,a.id,a.fin?'min':0,a.fin?52:0);if(e)throw Error(e)}else if(a.do=='paynote'){const e=G.payNote(s,true);if(e)throw Error(e)}else if(a.do=='selltr'){const e=G.sellTrailer(s);if(e)throw Error(e)}else if(a.do=='cdl'){const e=G.getCdl(s);if(e)throw Error(e)}else if(a.do=='trailer'){const e=G.buyTrailer(s,a.id);if(e)throw Error(e)}
-  else if(a.do=='accept'){const e=G.accept(s,a.n);if(e)throw Error(e);st.accept++}else if(a.do=='drive')G.drive(s,a.to,G.find(s,a.n))}
+  else if(a.do=='accept'){const e=G.accept(s,a.n);if(e)throw Error(e);st.accept++}else if(a.do=='reroute')ROUTE.reroute(s,a.to,a.n);else if(a.do=='drive')G.drive(s,a.to,G.find(s,a.n))}
  return s}
 module.exports={run,cont,fresh,set:x=>st=x,get:()=>st};
 if(require.main===module){const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];

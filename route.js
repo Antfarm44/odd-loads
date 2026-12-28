@@ -1,12 +1,14 @@
 // Along your route (WAY-5): plans the stops the player already has, and picks jobs that can be worked into them. Premium only.
-// Nothing here changes the career, apart from remembering which jobs were picked at this stop (s.along).
+// Nothing here changes the career, apart from remembering which jobs were picked last (s.along), and turning off when asked to (reroute).
 (function (root) {
 'use strict';
 const G = root.G, R = G.R;
 // picks = most jobs at one stop. A detour may add `share` of the route, at least `least` and at most `most` miles.
 // spare = hours that must be left before every deadline, plus `slack` of the driving still to do. load and drop = hours a stop takes.
+// trouble = time lost to traffic, weather and breakdowns, as a share of the driving (measured with the test driver).
+// every = miles driven between new picks.
 // worth = least profit for each extra hour, and `keep` = share of what the route already earns an hour that a pick has to reach.
-R.ALONG = { picks: 3, share: 0.15, least: 40, most: 200, spare: 2, slack: 0.06, load: 0.7, drop: 0.4, worth: 25, keep: 1, flat: 40, look: 40, tries: 5 };
+R.ALONG = { picks: 3, share: 0.15, least: 40, most: 200, spare: 2, slack: 0.1, load: 0.7, drop: 0.4, worth: 25, keep: 1, flat: 40, look: 40, tries: 5, every: 20, trouble: 0.13 };
 const A = R.ALONG, premium = s => G.tier(s) > 1, local = j => j.from === j.to, CRANE = /crane|Boom|Heavy forklift/, wide = (s, j) => !!G.permitOf(s, j);
 
 /* ---------- stops: { x: job, k: 'p' pick up, 'd' drop off or 'w' the city being driven to, c: city } ---------- */
@@ -31,7 +33,7 @@ function drive(s, S, seq, wides, pack) {
       const drain = (h >= Z.nightFrom || h < Z.nightTo ? Z.nightDrain : Z.dayDrain) * (S.auto ? R.AUTO.drain : 1) * S.seat, hr = S.auto ? R.AUTO.hours : 1, awake = (en - Z.drowsy) / drain, legal = S.law ? (R.LAW.hours - dr) / hr : 99;
       if (awake < 0.05 || legal < 0.05) { t += (S.law ? Math.max(R.LAW.rest, Z.motel.hours) : Z.motel.hours) * 60; en = Z.motel.to; dr = 0; nights++; continue; }
       if (rg < 1) { t += S.auto ? 36 : 15; rg = S.tank * mpg * 0.85; continue; }
-      const x = Math.min(left, 1, awake, legal, rg / S.pace, on.size ? Math.max(0.02, R.PMT.dusk - h) : 1); left -= x; t += x * 60; en -= x * drain; dr += x * hr; rg -= x * S.pace;
+      const x = Math.min(left, 1, awake, legal, rg / S.pace, on.size ? Math.max(0.02, R.PMT.dusk - h) : 1); left -= x; t += x * 60 * (1 + A.trouble); en -= x * drain; dr += x * hr; rg -= x * S.pace;
     } };
   if (S.lead) go(S.lead, S.c);
   seq.forEach((q, i) => {
@@ -64,11 +66,13 @@ const tidy = seq => { const o = []; for (let i = 0; i < seq.length;) { let k = i
 /* ---------- the route the player already has ---------- */
 const places = (seq, from, x) => { const o = []; for (let i = from; i <= seq.length; i++) { if (x.at) o.push([...seq.slice(0, i), D(x), ...seq.slice(i)]); else for (let k = i; k <= seq.length; k++) o.push([...seq.slice(0, i), P(x), ...seq.slice(i, k), D(x), ...seq.slice(k)]); } return o; };
 function route(s) {
-  const S = start(s), wides = new Set(s.jobs.filter(j => wide(s, j))); let seq = s.trip && s.trip.path[0] !== s.trip.to ? [{ x: null, k: 'w', c: s.trip.to }] : []; const from = seq.length;
-  for (const x of s.jobs.filter(j => !j.out).sort((a, b) => a.due - b.due)) {
-    const all = places(seq, from, x).map(q => { const r = drive(s, S, q, wides), late = [...spares(S, q, r).values()].reduce((a, v) => a + Math.max(0, -v.h) * 1000 + Math.max(0, -v.safe) * 20, 0); return { q, v: late + (r.end - s.t) / 60 + length(S.c, q) / 100 }; }).sort((a, b) => a.v - b.v);
-    seq = (all.slice(0, 12).find(a => !packs(s, a.q).fail.size) || all[0]).q;
-  }
+  const S = start(s), wides = new Set(s.jobs.filter(j => wide(s, j))), base = s.trip && s.trip.path[0] !== s.trip.to && !s.jobs.some(j => (j.at ? j.to : j.from) === s.trip.to) ? [{ x: null, k: 'w', c: s.trip.to }] : [];
+  const cost = q => { const r = drive(s, S, q, wides); let v = (r.end - s.t) / 60 + length(S.c, q) / 100; for (const z of spares(S, q, r).values()) v += Math.max(0, -z.h) * 1000 + Math.max(0, -z.safe) * 20; return v; };
+  const put = (q, x) => { const all = places(q, 0, x).map(k => ({ q: k, v: cost(k) })).sort((a, b) => a.v - b.v); return all.slice(0, 12).find(a => !packs(s, a.q).fail.size) || all[0]; }, J = s.jobs.filter(j => !j.out).sort((a, b) => a.due - b.due), build = q => { let v = cost(q); for (const x of J) if (!q.some(k => k.x === x)) ({ q, v } = put(q, x)); return { q, v }; };
+  // start from scratch and from the last plan, and keep the better one: a job was booked because it fit into that plan
+  const old = [...base, ...((s.along || {}).q || []).map(n => { const x = J.find(j => j.n === Math.abs(n)); return x && (n > 0 ? !x.at && P(x) : D(x)); }).filter(Boolean)], a = build(base), b = old.length > base.length ? build(old) : a, bad = o => packs(s, o.q).fail.size; let { q: seq, v } = b.v < a.v && (bad(b) <= bad(a)) ? b : a;
+  // then take each job out and look for a better place, until nothing improves
+  for (let pass = 0, better = J.length > 1; better && pass < 4; pass++) { better = false; for (const x of J) { const n = put(seq.filter(q => q.x !== x), x); if (n.v < v - 0.05 && (!packs(s, n.q).fail.size || packs(s, seq).fail.size)) { seq = n.q; v = n.v; better = true; } } }
   seq = tidy(seq); const pack = packs(s, seq), r = drive(s, S, seq, wides, pack); return { S, seq, wides, pack, ...r, spare: spares(S, seq, r), miles: S.lead + length(S.c, seq) };
 }
 
@@ -97,19 +101,28 @@ const worth = (s, B, w) => { const h = Math.max(1, (B.end - s.t) / 60), rate = s
 // profit for the time it takes, a little lower for customers whose listings are often wrong and for things that break easily
 const score = w => w.net / (w.hours + 2) * (w.j.hist ? 1 - 0.35 * w.j.bad / w.j.hist : 0.95) * (w.j.frag > 3 ? 0.93 : 1);
 const usable = s => premium(s) && !s.show && !(s.note && s.note.repo);
-function choose(s, B) {
+function choose(s, B, radius) {
   const cap = most(B), price = G.fuelPrice(B.S.c, B.S.fuel, s.t) / B.S.mpg, L = [];
-  for (const b of s.board) { if (b[3]) continue; const j = G.jobOf(s, b); if (!open(s, j)) continue; const m = near(B, j); if (m > cap) continue; if (CRANE.test(j.gear) || G.permitOf(s, j)) continue; const net = j.pay - G.myCost(s, j) - m * price; if (net < A.flat) continue; L.push([net / (Math.max(0, m) / B.S.pace + 3), j]); }
+  for (const b of s.board) { if (b[3]) continue; const j = G.jobOf(s, b); if (!open(s, j) || radius && dist(s, j.from) > radius) continue; const m = near(B, j); if (m > cap) continue; if (CRANE.test(j.gear) || G.permitOf(s, j)) continue; const net = j.pay - G.myCost(s, j) - m * price; if (net < A.flat) continue; L.push([net / (Math.max(0, m) / B.S.pace + 3), j]); }
   return L.sort((a, b) => b[0] - a[0]).slice(0, A.look).map(a => work(s, B, a[1])).filter(w => w && worth(s, B, w)).sort((a, b) => score(b) - score(a)).slice(0, A.picks).map(w => w.j.n);
 }
 
 /* ---------- what the page asks for ---------- */
-// The jobs picked at this stop stay the same until the next one. They are chosen the first time there is a route to look along.
-function look(s) {
-  if (!usable(s)) return { state: 'off' }; const B = route(s); if (!B.seq.length || B.miles < 1) return { state: 'none', B }; const city = s.city; let fresh = false;
-  if (!s.along || s.along.c !== city) { s.along = { c: city, n: choose(s, B) }; fresh = true; }
+// miles by road from the exact spot the truck is at, also in the middle of a road
+const dist = (s, c) => { const T = s.trip; if (!T) return G.miles(s.city, c); const a = T.path[T.i], b = T.path[T.i + 1]; return Math.min(T.at + G.miles(a, c), T.legs[T.i] - T.at + G.miles(b, c)); };
+// The picks follow the truck: they are chosen again every few miles, never while it stands still. A new search distance, or a booked job that was not one of the picks, also asks for new ones.
+const due = (s, near) => { const w = s.along; return !w || w.m === undefined || w.r !== near || Math.abs(s.totals.miles - w.m) >= A.every || !s.trip && w.c !== s.city || s.jobs.some(j => !w.j.includes(j.n) && !w.n.includes(j.n)); };
+function look(s, near = 0) {
+  if (!usable(s)) return { state: 'off' }; const B = route(s); if (!B.seq.length || B.miles < 1) return { state: 'none', B }; let fresh = false;
+  const q = B.seq.filter(k => k.x).map(k => k.k === 'p' ? k.x.n : -k.x.n);
+  if (due(s, near)) { s.along = { q, c: s.trip ? '' : s.city, m: s.totals.miles, r: near, j: s.jobs.map(j => j.n), n: choose(s, B, near) }; fresh = true; } else s.along.q = q;
   if (s.jobs.length >= G.maxJobs(s)) return { state: 'full', B, fresh, picks: [] };
   const picks = s.along.n.map(n => s.board.find(b => b[0] === n)).filter(Boolean).map(b => G.jobOf(s, b)).filter(j => open(s, j)).map(j => work(s, B, j)).filter(Boolean); return { state: 'ok', B, fresh, picks };
 }
-root.ROUTE = { look, route, work, choose, packs, drive, near, most };
+// Already driving, and somewhere else should come first: turn off at the next city
+const turn = (s, B) => { const q = B && B.seq.find(k => k.x); return s.trip && q && q.c !== s.trip.to && !(q.k === 'd' && local(q.x)) && !G.oversize(s).length ? q : null; };
+function reroute(s, to, n) {
+  const T = s.trip; if (!T || to === T.to) return; const next = T.path[T.i + 1], p = G.path(next, to); T.path = [...T.path.slice(0, T.i + 1), ...p]; T.legs = T.path.slice(1).map((c, i) => i <= T.i ? T.legs[i] : G.ROAD[T.path[i]][c]); T.to = to; T.job = n || 0; T.total = T.legs.reduce((a, b) => a + b, 0); delete T.stop;
+}
+root.ROUTE = { look, due, dist, turn, reroute, route, work, choose, packs, drive, near, most };
 })(typeof window !== 'undefined' ? window : globalThis);
