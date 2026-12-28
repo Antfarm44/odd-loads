@@ -18,7 +18,7 @@ const length = (at, seq) => { let m = 0, c = at; for (const q of seq) { m += leg
 // where the truck is, or the next city on the road, and what shape the driver is in
 function start(s) {
   const T = s.trip, base = G.mpg(s) / (1 - 0.18 * Math.min(1, G.load(s).pct));
-  return { c: T ? T.path[T.i + 1] : s.city, lead: T ? T.legs[T.i] - T.at : 0, t: s.t, en: s.energy, dr: s.drove || 0, range: s.fuel * G.mpg(s), mpg: base, law: G.lawful(s), auto: G.isAuto(s), pace: R.PACE[s.pace].mph, tank: G.veh(s).tank, fuel: G.veh(s).fuel, seat: s.ups.seat ? R.GEAR.seat : 1 };
+  return { c: T ? T.path[T.i + 1] : s.city, lead: T ? T.legs[T.i] - T.at : 0, t: s.t, en: s.energy, dr: s.drove || 0, range: s.fuel * G.mpg(s), mpg: base, law: G.lawful(s), auto: G.isAuto(s), pace: R.PACE[s.pace].mph, tank: G.veh(s).tank, stop: G.charging(s)[1] - 4, fuel: G.veh(s).fuel, seat: G.comfy(s) };
 }
 
 /* ---------- time: drives the whole route on paper, with sleep, legal hours, charging, daylight, permits and loading ---------- */
@@ -32,7 +32,7 @@ function drive(s, S, seq, wides, pack) {
       if (on.size && (h < R.PMT.dawn || h >= R.PMT.dusk)) { const w = (24 + R.PMT.dawn - h) % 24 || 24; t += w * 60 + 0.01; en = Math.max(en, 100 * Math.min(1, w / Z.motel.hours)); if (w >= R.LAW.rest) dr = 0; nights++; continue; }
       const drain = (h >= Z.nightFrom || h < Z.nightTo ? Z.nightDrain : Z.dayDrain) * (S.auto ? R.AUTO.drain : 1) * S.seat, hr = S.auto ? R.AUTO.hours : 1, awake = (en - Z.drowsy) / drain, legal = S.law ? (R.LAW.hours - dr) / hr : 99;
       if (awake < 0.05 || legal < 0.05) { t += (S.law ? Math.max(R.LAW.rest, Z.motel.hours) : Z.motel.hours) * 60; en = Z.motel.to; dr = 0; nights++; continue; }
-      if (rg < 1) { t += S.auto ? 36 : 15; rg = S.tank * mpg * 0.85; continue; }
+      if (rg < 1) { t += S.auto ? S.stop : 15; rg = S.tank * mpg * 0.85; continue; }
       const x = Math.min(left, 1, awake, legal, rg / S.pace, on.size ? Math.max(0.02, R.PMT.dusk - h) : 1); left -= x; t += x * 60 * (1 + A.trouble); en -= x * drain; dr += x * hr; rg -= x * S.pace;
     } };
   if (S.lead) go(S.lead, S.c);
