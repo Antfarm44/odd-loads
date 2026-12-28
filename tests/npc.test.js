@@ -31,6 +31,6 @@ A(D.length<=X.goal(s)+1&&D.length>=X.goal(s)-3,'close to the plan: '+D.length+' 
 s.reg=true;s.totals.jobs=20;for(let i=0;i<6;i++)s.reviews.push({stars:5,who:'x',text:'',item:'Box',t:0});let back=0,first=0,size=[];
 for(let k=0;k<8;k++){s.cash=9000;if(s.shows)s.shows.next=0;A.equal(H.join(s),'');const C=s.show.cast.map(x=>x.id),was=Object.fromEntries(C.map(id=>[id,{...X.find(s,id)}]));size.push(C.length);C.forEach(id=>{A(X.find(s,id).show);was[id].sh?back++:first++});let g=0;while(s.show&&g++<900){while(H.liveLot(s))H.quit(s);G.pass(s,240)}A(!s.show);const F=s.finale;delete s.finale;
  for(const id of C){const d=X.find(s,id);if(!d)continue;A(!d.show&&d.sh,id);A.equal(d.sh[0],((was[id].sh||[0])[0])+1);A(d.n>=was[id].n);A(d.sh[2]<=C.length+1)}A.equal(F.L.length,C.length+1)}
-A(first>5&&back>1,'new and known faces: '+first+' '+back);A(size.slice(3).every(n=>n>=R.SHOW.cast[0]&&n<=R.SHOW.cast[1]),'cast settles: '+size);
+A(first>5&&back>1,'new and known faces: '+first+' '+back);A(size.every(n=>n===5),'always five: '+size);
 const q=(a,p)=>a.sort((x,y)=>x-y)[Math.floor((a.length-1)*p)],rigs={};D.forEach(d=>rigs[d.v]=(rigs[d.v]||0)+1);
 console.log(`the other drivers: pass. day ${days}: ${D.length} driving, ${Object.keys(s.npc.gone).length} quit, earned ${[0,.5,1].map(p=>q(D.map(d=>d.got),p)).join('/')}, ${kb.toFixed(0)} KB, slowest 8 hours ${slow} ms, shows of ${size}, ${first} first-timers and ${back} returning`);console.log(JSON.stringify(rigs));

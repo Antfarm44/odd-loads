@@ -14,7 +14,7 @@ const mk=(seed,o={})=>{const s=G.start('x','Kansas City, MO',seed);Object.assign
 /* every show shipment is somebody's specialty */
 A(Object.values(H.LOVE).every(v=>H.LOVES[v]));
 /* joining */
-{const s=mk(9);s.totals.jobs=2;A.match(H.joinNo(s),/finished deliveries/);s.totals.jobs=12;s.cash=100;A.match(H.joinNo(s),/at least/);s.cash=5000;A.equal(H.join(s),'');A(s.show.live);{const n=s.show.cast.length;A(n>=2&&n<=7);A.equal(new Set(s.show.cast.map(x=>x.id)).size,n);A(s.show.intro)}A.match(G.accept(s,s.board[0][0]),/closed/);
+{const s=mk(9);s.totals.jobs=2;A.match(H.joinNo(s),/finished deliveries/);s.totals.jobs=12;s.cash=100;A.match(H.joinNo(s),/at least/);s.cash=5000;A.equal(H.join(s),'');A(s.show.live);{const n=s.show.cast.length;A.equal(n,5);A.equal(new Set(s.show.cast.map(x=>x.id)).size,n);A(s.show.intro)}A.match(G.accept(s,s.board[0][0]),/closed/);
  const l=H.liveLot(s);{const n=s.show.cast.length;A.equal(s.show.lots.length,6+(n>5)+(n>6)-(n<3))}A.match(H.bid(s,100),/not open/);H.start(s);A.match(H.bid(s,l.open+500),/go down/);A.match(H.bid(s,'abc'),/Enter/);A.equal(H.bid(s,H.winBid(s,l)),'');A(l.last.you);A.equal(s.cash,5000,'bidding is free');while(H.liveLot(s))H.quit(s);A(!s.show.live);
  const j=JSON.stringify(s);A(j.length<700000);const t=JSON.parse(j);A.deepEqual(JSON.stringify(H.board(t)),JSON.stringify(H.board(s)),'a saved week loads the same')}
 /* the week starts rested. A week already under way gets it once, on opening the career */

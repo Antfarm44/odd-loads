@@ -38,7 +38,7 @@ function join(s, week) {
 // who gets the call: drivers from the living world, as they are today. Good records and past winners come up more, with first-timers mixed in.
 // The number of rivals is all over the place in the first shows and then settles
 function casting(s, q, r) {
-  const X = root.WORLD; X.tick(s); const w = s.npc, [a, b] = q.n <= 3 ? W.early : W.cast, n = a + Math.floor(r() * (b - a + 1)), ids = [], last = q.recent.slice(0, 7), ready = w.d.filter(d => d.n >= Math.min(5, Math.max(1, Math.floor(s.t / 1440) - 1)));
+  const X = root.WORLD; X.tick(s); const w = s.npc, n = W.cast, ids = [], last = q.recent.slice(0, 7), ready = w.d.filter(d => d.n >= Math.min(5, Math.max(1, Math.floor(s.t / 1440) - 1)));
   const weight = d => { const h = d.sh || [0, 0, 9]; return (1 + h[1] * 4 + (h[0] && h[2] <= 2 ? 1.5 : 0) + Math.min(4, d.got / 25000) + Math.max(0, d.r - 4.4) * 2) * (last.includes(d.id) ? h[1] ? 0.5 : 0.12 : 1); };
   const draw = L => { L = L.filter(d => !ids.includes(d.id)); if (!L.length) return; let x = r() * L.reduce((t, d) => t + weight(d), 0); const d = L.find(d => (x -= weight(d)) <= 0) || L[0]; ids.push(d.id); };
   if (r() < W.brandNew && w.d.length <= X.goal(s)) { const d = X.arrive(s, r); if (d) ids.push(d.id); X.nextNew(s, r); } else if (r() < W.fresh) draw(ready.filter(d => !d.sh)); while (ids.length < n) { const k = ids.length; draw(ready); if (ids.length === k) draw(w.d); if (ids.length === k) break; }

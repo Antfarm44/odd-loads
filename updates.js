@@ -1,5 +1,6 @@
 // Newest first. Shown in the game under More.
 window.UPDATES = [
+  { v: '0.20.5', when: 'December 27, 2026', items: ['Haul or Nothing: every show now has 5 other drivers. A week you have already started keeps the ones it has', 'The driver cards stay up much longer, and have a Back button. Once you go back, they wait for you instead of moving on by themselves', 'The shipment showcase has a Back button too, and each part stays up a little longer'] },
   { v: '0.20.4', when: 'December 27, 2026', items: ['When a job does not fit, the reason is now about your trailer if you have one, instead of the bed of your pickup. It also says when something is too tall and has to stay upright'] },
   { v: '0.20.3', when: 'December 27, 2026', items: ['Joining Haul or Nothing now sets your energy to 100% and gives you all your legal driving hours back. If you are already in the middle of a week, you get this once, as soon as you refresh'] },
   { v: '0.20.2', when: 'December 27, 2026', items: ['Road Club calls now all refill on the same day, every 28 days. Your plan shows the day'] },
