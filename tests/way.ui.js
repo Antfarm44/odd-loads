@@ -1,0 +1,22 @@
+// Jobs along the route on screen: node way.ui.js <width> <height>
+const {chromium}=require('playwright'),A=require('assert'),W=+process.argv[2]||390,Hh=+process.argv[3]||844,P=8290+W%7;
+(async()=>{const F=await require('./fakebase')(P),b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']}),errs=[],c=await b.newContext({viewport:{width:W,height:Hh},hasTouch:W<700}),p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));await c.route('https://*.supabase.co/**',F.route);
+await p.goto(`http://localhost:${P}/`);await p.click('[data-v=up]');await p.fill('#gmail','a@x.com');await p.fill('#gpass','long password');await p.click('#ggo');await p.waitForSelector('#co');await p.click('[data-a=begin]');
+const tap=q=>p.locator(q).first().click({timeout:4000}),txt=()=>p.innerText('#sheetin'),pan=()=>p.innerText('#panel'),ev=(f,a)=>p.evaluate(f,a),clean=async t=>A(!/undefined|NaN|\[object|null|—/.test(t),t.slice(0,600)),shot=async n=>{await ev(()=>{document.getElementById('toast').textContent=''});await p.waitForTimeout(150);A(await ev(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('sheet').scrollWidth<=document.getElementById('sheet').clientWidth+1),'fits the width '+n);await p.screenshot({path:`shots/way-${W}-${n}.png`})},trip=async()=>{await tap('#tabs [data-v=jobs]');await tap('#tabs [data-v=trip]')};
+/* a long job is booked. Without Premium there is only a mention, and nothing is picked */
+await ev(()=>{const s=GAME.s;s.show=null;s.veh='26-foot box truck';s.trailer=null;s.reg=s.cdl=true;s.fuel=G.veh(s).tank;for(let i=0;i<8;i++)s.reviews.push({stars:5,who:'x',text:'',item:'Box',t:0});s.totals.jobs=40;s.cash=60000;s.board=[];G.fillBoard(s,true)});
+const n=await ev(()=>{const s=GAME.s;G.joinSub(s,'premium');for(const e of s.board){const j=G.jobOf(s,e);if(j.rare||G.locked(s,j)||!G.fitsRig(s,j).ok||j.mi<500||G.miles(s.city,j.from)>300||j.days<6)continue;const t=JSON.parse(JSON.stringify(s));G.accept(t,j.n);if(ROUTE.look(t).picks.length>2)return j.n}});A(n);
+await ev(()=>{GAME.s.sub.tier='plus'});await ev(n=>G.accept(GAME.s,n),n);await trip();A.match(await pan(),/Odd Loads Premium finds more jobs/);A.equal(await ev(()=>GAME.s.along),undefined);
+await ev(()=>{GAME.s.sub.tier='premium'});await trip();A.match(await pan(),/Along your route/);A.equal(await p.locator('#panel .job[data-a=wayplan]').count(),3);await clean(await pan());await p.locator('#panel .job').first().scrollIntoViewIfNeeded();await shot('1picks');
+const was=await ev(()=>GAME.s.along.n);await tap('#panel .job[data-a=wayplan]');await clean(await txt());A.match(await txt(),/Your stops with this job/);A.match(await txt(),/profit|Profit/);A.match(await txt(),/early/);await shot('2pick');await p.locator('#sheet [data-a=accept]').scrollIntoViewIfNeeded();await shot('3pick');
+await tap('#sheet [data-a=open]');A.match(await txt(),/Listed for/);await p.keyboard.press('Escape');
+/* the same after a reload */
+await p.waitForTimeout(500);await p.reload();await p.waitForSelector('#tabs');await trip();A.deepEqual(await ev(()=>GAME.s.along.n),was);
+await tap('#panel .job[data-a=wayplan]');await tap('#sheet [data-a=accept]');A.equal(await ev(()=>GAME.s.jobs.length),2);A(await p.locator('#panel .job[data-a=wayplan]').count()<=2);await clean(await pan());
+await tap('#panel button[data-a=wayplan]:not(.job)');A.match(await txt(),/Your best route/);await clean(await txt());await shot('4route');await p.keyboard.press('Escape');
+/* on the road, and at the next stop */
+await ev(()=>{const s=GAME.s;s.city=ROUTE.route(s).seq[0].c===s.city?s.city:s.city;const to=ROUTE.route(s).seq.find(q=>q.c!==s.city).c;G.drive(s,to)});await trip();if(await p.locator('[data-a=pause][aria-pressed=false]').count())await tap('[data-a=pause]');A.match(await pan(),/Along your route/);await clean(await pan());await p.locator('#panel h3',{hasText:'Along your route'}).scrollIntoViewIfNeeded();await shot('5road');
+await ev(()=>{const s=GAME.s;s.city=s.trip.to;s.trip=null});await trip();A.notDeepEqual(await ev(()=>GAME.s.along.n),was);await clean(await pan());
+/* the plan lists it, and nothing without a job */
+await ev(()=>{GAME.s.jobs=[]});await trip();A.match(await pan(),/Book a job, and others/);await tap('#tabs [data-v=rig]');
+console.log(W,'jobs along the route on screen: pass. errors:',errs.join('|')||'none');process.exit(errs.length)})().catch(e=>{console.log('FAIL',e.stack.slice(0,1500));process.exit(1)});
