@@ -148,9 +148,11 @@ const fav = (s, l) => { let b = ''; for (const id in l.last) if (!b || (weigh(s,
 function winBid(s, l, id = 'you') { let x = nextBid(l); for (const o in l.last) if (o !== id) x = Math.min(x, Math.ceil(weigh(s, l, o, l.last[o]) / weight1(s, l, id) / 5) * 5 - 5); return Math.max(5, x); }
 const again = (l, id, r) => { l.m[id] = Math.round(l.clk > 9000 && snipes(r, id) ? late1(r) : l.clk - uni(r, 1000, 5500) * (l.clk < 9000 ? 0.45 : 1)); };
 function put(s, l, who, amt, r) { const was = fav(s, l); l.cur = amt; l.lead = who; l.last[who] = amt; const now = fav(s, l); if (was && was !== 'you' && was !== now) again(l, was, r); if (who !== 'you' && who !== now) again(l, who, r); }
+// your own words, from me.js
+const yours = (s, l, k) => root.ME ? root.ME.say(s, k, l.talk.filter(q => q[0] === 'you').map(q => q[1]), l.j.n) : '';
 function bid(s, amt) {
   const l = liveLot(s); if (!l || l.clk === undefined) return 'The bidding is not open yet'; amt = Math.floor(+amt / 5) * 5; if (!(amt >= 50)) return 'Enter a bid'; if (fav(s, l) === 'you') return 'You are already winning'; if (amt > (l.lead ? l.cur - 5 : l.cur)) return `Bids go down. The most you can bid is $${l.lead ? l.cur - 5 : l.cur}`;
-  put(s, l, 'you', amt, dice(s)); talk(l, 'you', '', amt); return '';
+  put(s, l, 'you', amt, dice(s)); talk(l, 'you', yours(s, l, 'b'), amt); return '';
 }
 // one rival's turn: go lower, or give up
 function act(s, l, id) {
@@ -173,6 +175,7 @@ function sell(s, l, r) {
   if (!l.lead) { l.st = 'none'; talk(l, '', 'No bids. The customer keeps it.'); return after(s); }
   const who = fav(s, l), amt = l.last[who], j = l.j; if (who !== l.lead) l.star = l.lead; delete l.m; delete l.over; l.st = 'sold'; l.by = who; l.price = amt; l.t = Math.round(s.t);
   j.pay = amt; j.due = s.t + l.hrs * 60; j.days = Math.max(1, Math.round(l.hrs / 24)); if (r && who !== 'you') talk(l, who, line(r, who, 'w'));
+  if (who === 'you' || l.talk.some(q => q[0] === 'you')) talk(l, 'you', yours(s, l, who === 'you' ? 'w' : 'l'));
   if (who === 'you') { Object.assign(j, { mood: 3, dmg: 0, dead: 0, fresh: true, acc: s.t, pay0: amt }); if (j.tw === 'Damage already there') j.pre = 8; s.jobs.push(j); G.log(s, 'SHOW-5', `Won J${j.n} ${j.item} for $${amt}`); } else { run(s, l, s.show.cast.find(c => c.id === who), dice(s)); G.log(s, 'SHOW-5', `${CAST[who].name} won ${j.item} for $${amt}`); }
   after(s);
 }
@@ -249,7 +252,7 @@ function finish(s) {
   const S = s.show, q = s.shows; if (!S) return; S.live = false; if (s.t < S.end) while (S.next < roundsOf(S).length) { openRound(s); while (liveLot(s)) quit(s); }
   G.rentMeter(s); const led = { ...S.led }, back = G.rentBack(s), out = s.jobs.filter(j => j.adv); if (back) add(led, 'rent', -(back.fuel + back.fetch)); out.forEach(j => add(led, 'pay', -j.adv)); // half-finished work does not count
   const L = [{ id: 'you', led, lots: S.lots.filter(l => l.by === 'you').length, late: S.done.reduce((a, d) => a + d.late + d.claim, 0) }, ...S.cast.map(c => ({ id: c.id, led: books(c, S.end, true), lots: c.runs.length, late: c.runs.filter(x => x.drop <= S.end).reduce((a, x) => a + x.cut + x.hit, 0) }))]; L.forEach(x => x.net = Math.round(total(x.led))); L.sort((a, b) => b.net - a.net);
-  const rank = L.findIndex(x => x.id === 'you') + 1, prize = S.done.some(d => !d.side) ? W.prize[rank - 1] || 0 : 0, r = dice(s); L.forEach((x, i) => { if (x.id !== 'you') x.say = line(r, x.id, i ? 'x' : 'v'); });
+  const rank = L.findIndex(x => x.id === 'you') + 1, prize = S.done.some(d => !d.side) ? W.prize[rank - 1] || 0 : 0, r = dice(s); L.forEach((x, i) => { x.say = x.id !== 'you' ? line(r, x.id, i ? 'x' : 'v') : root.ME ? root.ME.say(s, i ? 'x' : 'v', [], S.n) : ''; });
   L.forEach((x, i) => { if (x.id === 'you') return; const m = q.met[x.id] = q.met[x.id] || { n: 0, up: 0 }; m.n++; if (i + 1 > rank) m.up++; }); // up = times you finished ahead of them
   s.finale = { n: S.n, rank, prize, L, t: Math.round(s.t), left: out.length, rented: !!back, sold: S.lots.map(l => ({ item: l.j.title, by: l.by || '', price: l.price || 0 })) }; q.last = s.finale; q.hist.unshift({ n: S.n, rank, net: L[rank - 1].net, prize, top: L[0].id, t: Math.round(s.t) }); q.hist = q.hist.slice(0, 40); if (rank === 1 && prize) q.wins++; q.next = s.t + W.gap * 1440;
   if (S.week) { q.shared = { week: S.week, net: L[rank - 1].net, rank, of: L.length }; s.finale.week = S.week; } s.show = null; home(s, S, L); if (s.rent) for (const x of [s.rent.v, s.rent.t]) if (x) { x.day = rnd5(x.day * R.RENT.x); if (x.mile) x.mile = Math.round(x.mile * R.RENT.x * 100) / 100; } // the show's deal is over
